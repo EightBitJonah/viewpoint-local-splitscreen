@@ -348,8 +348,37 @@ public final class Router {
 
     // ---- lifecycle ----
 
+    private static boolean stockCountChecked;
+
+    /**
+     * Patch_OnePlayer keeps player 1's Viewpoint from switching itself off in split-screen ("the view stays off while
+     * more than one player plays here"). ZombieBuddy applies it at startup; if SplitScreen loads in an unlucky moment
+     * it can be missed, and then neither player's first person works. Check it once, and if player 1's copy still
+     * counts two players, have the JVM re-run ZombieBuddy's patches on that class.
+     */
+    private static void ensureStockOnePlayer() {
+        if (stockCountChecked) return;
+        stockCountChecked = true;
+        try {
+            Class<?> ss = Class.forName("viewpoint.core.SplitScreen", true, Router.class.getClassLoader());
+            Method count = ss.getDeclaredMethod("count", Object[].class);
+            count.setAccessible(true);
+            Object[] two = { new Object(), new Object() };
+            if ((Integer) count.invoke(null, (Object) two) <= 1) return;
+            java.lang.reflect.Field f = Class.forName("me.zed_0xff.zombie_buddy.Agent").getDeclaredField("g_instrumentation");
+            f.setAccessible(true);
+            ((java.lang.instrument.Instrumentation) f.get(null)).retransformClasses(ss);
+            int now = (Integer) count.invoke(null, (Object) two);
+            log(now <= 1 ? "player 1's Viewpoint missed its split-screen patch at startup; re-applied it"
+                         : "player 1's Viewpoint is missing its split-screen patch and re-applying failed (count " + now + ")");
+        } catch (Throwable t) {
+            log("could not check player 1's split-screen patch: " + t);
+        }
+    }
+
     private static synchronized void start() {
         if (ready || broken) return;
+        ensureStockOnePlayer();
         try {
             if (second == null) {
                 URL jar = Class.forName("viewpoint.FP").getProtectionDomain().getCodeSource().getLocation();
