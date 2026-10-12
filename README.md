@@ -39,9 +39,9 @@ Lua side: player 2's wheel slice (`ViewpointSplit_Pad.lua`), per-player interact
 controller navigation highlight on the co-op character creation screens, and a minimap stuck in the middle of the
 window after a split ends (`ViewpointSplit_MiniMap.lua`).
 
-Both players' interaction panels are kept on their own part of the screen: player 2's copy has its screen-size and
-draw calls remapped while loading, and player 1's sees its part of the screen while its panel renders
-(`Patch_PanelArea`). Player 2's copy also follows player 1's Viewpoint settings live (`Patch_SettingsSync`).
+Player 2's interaction panel is drawn on her part of the screen (her copy's screen-size and draw calls are
+remapped while loading). Player 2's copy also follows player 1's rendering settings live (shader pack, pack options,
+model packs, world detail; `Patch_SettingsSync`); camera, view, controls and gameplay settings stay per player.
 
 Viewpoint itself is not included or redistributed; the second copy is loaded from the player's installed Viewpoint.
 

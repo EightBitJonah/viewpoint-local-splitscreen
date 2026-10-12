@@ -252,28 +252,19 @@ public final class Router {
         }
     }
 
-    // ---- player 1's interaction panel (Patch_PanelArea, Patch_ScreenWidth/Height) ----
-
-    private static volatile Thread panelThread; // the thread drawing player 1's panel, while it does
-
-    public static void panelBegin() {
-        if (!inside() && active()) panelThread = Thread.currentThread();
-    }
-
-    public static void panelEnd() { panelThread = null; }
-
-    /** Core.getScreenWidth while player 1's panel renders in split-screen: player 1's part of the screen. */
-    public static int panelWidth(int whole) {
-        return panelThread == Thread.currentThread() ? IsoCamera.getScreenWidth(0) : whole;
-    }
-
-    public static int panelHeight(int whole) {
-        return panelThread == Thread.currentThread() ? IsoCamera.getScreenHeight(0) : whole;
-    }
-
     // ---- settings follow player 1's (Patch_SettingsSync) ----
 
     private static long lastSettingsSync;
+
+    // Rendering settings, shared by both views. Everything else (camera.*, thirdPersonCamera.*, view.*, keys.*, pad.*,
+    // mouse.*, loot.*, gunplay.*, movement.*, game.*, debug.*, ...) is per player and stays as player 2's copy has it.
+    private static final String[] SHARED = { "graphics.", "pack.", "packPreset.", "packs.", "minecraft.", "minecraftProfile.",
+            "lod.", "far.", "floors.", "glass.", "relief.", "chunks.", "roofs.", "plants.", "models.", "sprites.", "corpses." };
+
+    private static boolean shared(String key) {
+        for (String prefix : SHARED) if (key.startsWith(prefix)) return true;
+        return false;
+    }
     private static boolean settingsSyncFailed;
     private static Method stockAll, stockValue;
     private static java.lang.reflect.Field stockKey;
@@ -281,11 +272,11 @@ public final class Router {
     /**
      * Player 2's copy reads Viewpoint's settings once, when it starts. Anything that changes afterwards (a shader pack
      * picked in the settings window, or switched by an add-on such as TrueWeathers a few seconds into play) never
-     * reached it, so the two views drifted apart. About once a second, copy every setting whose value differs from
-     * player 1's copy into player 2's, in memory only; her copy's own Graphics.changed then applies it.
+     * reached it, so the two views drifted apart. About once a second, copy every rendering setting (SHARED) whose
+     * value differs from player 1's copy into player 2's, in memory only; her copy's own Graphics.changed then applies
+     * it. Camera, view, controls and gameplay settings stay per player.
      */
     public static void syncSettings2() {
-        panelThread = null; // end of the UI frame: player 1's panel is done drawing
         if (inside() || !active()) return;
         long now = System.nanoTime();
         if (now - lastSettingsSync < 1_000_000_000L) return;
@@ -304,16 +295,16 @@ public final class Router {
                 stockValue = value;
                 stockKey = key;
             }
-            int changed = 0;
+            StringBuilder changed = new StringBuilder();
             for (Object setting : new java.util.ArrayList<>((java.util.List<?>) stockAll.invoke(null))) {
                 String key = (String) stockKey.get(setting);
-                if (key == null || key.equals("assets.soundFiles")) continue; // player 2's copy keeps its own (off)
+                if (key == null || !shared(key)) continue;
                 String mine = (String) stockValue.invoke(null, key);
                 if (mine == null || mine.equals(call("viewpoint.platform.LiveSettings", "value", new Object[] { key }))) continue;
                 call("viewpoint.platform.LiveSettings", "put", new Object[] { key, mine });
-                changed++;
+                changed.append(' ').append(key).append('=').append(mine);
             }
-            if (changed > 0) log("player 2's view took " + changed + " setting change(s) from player 1's");
+            if (changed.length() > 0) log("player 2's view took player 1's rendering settings:" + changed);
         } catch (Throwable t) {
             if (!settingsSyncFailed) {
                 settingsSyncFailed = true;
