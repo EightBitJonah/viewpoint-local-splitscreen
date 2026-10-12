@@ -35,8 +35,13 @@ model capture), and a few game-wide behaviours are made two-player aware (the sh
 Player 2's copy loads the same settings, shader pack and model packs as player 1's but never writes the settings file.
 
 Lua side: player 2's wheel slice (`ViewpointSplit_Pad.lua`), per-player interaction actions
-(`ViewpointSplit_Interact.lua`), and two base-game splitscreen fixes: medical checks between local players and the
-controller navigation highlight on the co-op character creation screens.
+(`ViewpointSplit_Interact.lua`), and base-game splitscreen fixes: medical checks between local players, the
+controller navigation highlight on the co-op character creation screens, and a minimap stuck in the middle of the
+window after a split ends (`ViewpointSplit_MiniMap.lua`).
+
+Both players' interaction panels are kept on their own part of the screen: player 2's copy has its screen-size and
+draw calls remapped while loading, and player 1's sees its part of the screen while its panel renders
+(`Patch_PanelArea`). Player 2's copy also follows player 1's Viewpoint settings live (`Patch_SettingsSync`).
 
 Viewpoint itself is not included or redistributed; the second copy is loaded from the player's installed Viewpoint.
 

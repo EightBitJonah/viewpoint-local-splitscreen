@@ -252,6 +252,25 @@ public final class Router {
         }
     }
 
+    // ---- player 1's interaction panel (Patch_PanelArea, Patch_ScreenWidth/Height) ----
+
+    private static volatile Thread panelThread; // the thread drawing player 1's panel, while it does
+
+    public static void panelBegin() {
+        if (!inside() && active()) panelThread = Thread.currentThread();
+    }
+
+    public static void panelEnd() { panelThread = null; }
+
+    /** Core.getScreenWidth while player 1's panel renders in split-screen: player 1's part of the screen. */
+    public static int panelWidth(int whole) {
+        return panelThread == Thread.currentThread() ? IsoCamera.getScreenWidth(0) : whole;
+    }
+
+    public static int panelHeight(int whole) {
+        return panelThread == Thread.currentThread() ? IsoCamera.getScreenHeight(0) : whole;
+    }
+
     // ---- settings follow player 1's (Patch_SettingsSync) ----
 
     private static long lastSettingsSync;
@@ -266,6 +285,7 @@ public final class Router {
      * player 1's copy into player 2's, in memory only; her copy's own Graphics.changed then applies it.
      */
     public static void syncSettings2() {
+        panelThread = null; // end of the UI frame: player 1's panel is done drawing
         if (inside() || !active()) return;
         long now = System.nanoTime();
         if (now - lastSettingsSync < 1_000_000_000L) return;
