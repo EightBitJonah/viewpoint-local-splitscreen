@@ -10,5 +10,6 @@ public class Patch_SettingsSync {
     public static void exit() {
         Router.panelEnd(); // end of the UI frame: player 1's panel is done drawing, even if it threw
         Router.syncSettings2();
+        Router.panelReport();
     }
 }

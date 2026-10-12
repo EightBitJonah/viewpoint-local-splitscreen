@@ -256,8 +256,64 @@ public final class Router {
 
     private static volatile Thread panelThread; // the thread drawing player 1's panel, while it does
 
+    private static volatile int panelDraws; // player 1's panel renders since the last report (panelReport)
+
     public static void panelBegin() {
-        if (!inside() && active()) panelThread = Thread.currentThread();
+        if (!inside() && active()) {
+            panelThread = Thread.currentThread();
+            panelDraws++;
+        }
+    }
+
+    // Read-only report, once a second, of what player 1's Viewpoint checks before it shows its interaction panel
+    // (LootMenu.player/show), logged only when it changes. Diagnostic only: it sets nothing.
+    private static long lastPanelReport;
+    private static String lastPanelState;
+    private static boolean panelReportFailed;
+
+    public static void panelReport() {
+        if (inside() || !active() || panelReportFailed) return;
+        long now = System.nanoTime();
+        if (now - lastPanelReport < 1_000_000_000L) return;
+        lastPanelReport = now;
+        try {
+            IsoPlayer p1 = IsoPlayer.players[0];
+            String modal = "none";
+            for (Object ui : zombie.ui.UIManager.getUI())
+                if (ui instanceof zombie.ui.UIElementInterface && ((zombie.ui.UIElementInterface) ui).isModalVisible()) {
+                    modal = ui.getClass().getSimpleName();
+                    break;
+                }
+            String state = "lootOn=" + stat("viewpoint.interact.LootMenu", "enabled")
+                    + " failed=" + stat("viewpoint.interact.LootMenu", "failed")
+                    + " view=" + stat("viewpoint.core.View", "enabled")
+                    + " freeCam=" + stat("viewpoint.input.FreeCam", "active")
+                    + " wantCapture=" + stat("viewpoint.input.Look", "wantCapture")
+                    + " cursorMode=" + stat("viewpoint.FP", "cursorMode")
+                    + " modal=" + modal
+                    + " paused=" + zombie.GameTime.isGamePaused()
+                    + " p1=" + (p1 == null ? "none" : p1.getInputMode() + " pad=" + p1.getJoypadBind()
+                            + " padButtons=" + p1.isJoypadButtonsActive() + " aiming=" + p1.isAiming()
+                            + " vehicle=" + (p1.getVehicle() != null) + " dead=" + p1.isDead())
+                    + " aimedAt=" + (stat("viewpoint.interact.InteractActions", "aimed") != null)
+                    + " loot=" + stat("viewpoint.interact.LootMenu", "loot")
+                    + " shown=" + stat("viewpoint.interact.LootMenu", "shown")
+                    + " drawing=" + (panelDraws > 0);
+            panelDraws = 0;
+            if (!state.equals(lastPanelState)) {
+                lastPanelState = state;
+                log("player 1's interaction panel: " + state);
+            }
+        } catch (Throwable t) {
+            panelReportFailed = true;
+            log("player 1's interaction panel report off: " + t);
+        }
+    }
+
+    private static Object stat(String cls, String field) throws Exception {
+        java.lang.reflect.Field f = Class.forName(cls, true, Router.class.getClassLoader()).getDeclaredField(field);
+        f.setAccessible(true);
+        return f.get(null);
     }
 
     public static void panelEnd() { panelThread = null; }
