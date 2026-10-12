@@ -1,0 +1,438 @@
+package jp.viewpointsplit;
+
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
+
+import zombie.UpdateSchedulerSimulationLevel;
+import zombie.characters.IsoPlayer;
+import zombie.core.skinnedmodel.ModelManager;
+import zombie.core.skinnedmodel.animation.AnimationPlayer;
+import zombie.iso.IsoCamera;
+
+// Shared coordinator between the stock Viewpoint (player 1) and a second, isolated copy (player 2).
+// Lives in the game's class loader, so both copies and every inlined patch see the same instance.
+public final class Router {
+    private static volatile ClassLoader second;
+    private static volatile boolean ready;
+    private static volatile boolean broken;
+    private static final Map<String, Method> methods = new HashMap<>();
+    // >0 while this thread is running code inside the second copy; stops patches re-routing into it
+    private static final ThreadLocal<int[]> depth = ThreadLocal.withInitial(() -> new int[1]);
+    private static final Map<String, Boolean> failedOnce = new HashMap<>();
+    private static long routed, forwarded, lastReport;
+
+    private Router() {}
+
+    // ---- who is player 2 ----
+
+    static IsoPlayer p2() {
+        IsoPlayer[] ps = IsoPlayer.players;
+        return ps.length > 1 ? ps[1] : null;
+    }
+
+    static boolean inside() { return depth.get()[0] > 0; }
+
+    /** True once the second copy is running and player 2 exists. */
+    public static boolean active() {
+        if (!ready || broken) return false;
+        if (p2() == null) { ready = false; log("player 2 left; second view parked"); return false; }
+        return true;
+    }
+
+    // Context tests used by the generated patches. All are false inside the second copy.
+    public static boolean render2() {
+        if (inside() || broken || IsoCamera.frameState.playerIndex != 1 || p2() == null) return false;
+        if (!ready) start(); // first player-2 render pass happens on the game thread, like stock Viewpoint
+        return ready;
+    }
+    public static boolean update2() { return !inside() && active() && IsoPlayer.getInstance() == p2(); }
+    public static boolean player2(Object who) { return !inside() && who != null && active() && who == p2(); }
+    public static boolean pad2(int joypad) { return !inside() && active() && joypad >= 0 && joypad == p2().getJoypadBind(); }
+
+    /**
+     * Menu presses (Viewpoint.Pads.menuPress) from player 2's controller go to her copy only while she is alive in the
+     * world. Dead, or on the new-character screen, her copy's interaction menu is frozen as it was and would swallow
+     * the D-pad and bumpers the game's own menus need.
+     */
+    public static boolean menu2(int joypad) {
+        if (!pad2(joypad)) return false;
+        IsoPlayer p = p2();
+        return p != null && !p.isDead() && p.getCurrentSquare() != null;
+    }
+    public static boolean index2(int playerIndex) { return !inside() && active() && playerIndex == 1; }
+
+    /** Player 2's sound listener: the second copy places it at her first-person head (Hearing.listen). */
+    public static boolean listener2(Object l) {
+        boolean mine = !inside() && active() && l instanceof fmod.fmod.SoundListener && ((fmod.fmod.SoundListener) l).index == 1;
+        if (mine) listenerTicks++;
+        return mine;
+    }
+
+    /**
+     * Sounds nearer player 2 than player 1. Viewpoint's SoundLift raises each sound by the terrain height measured from
+     * its copy's own scene, which is centred on that copy's player. From the stock copy, a sound by player 2 moved by
+     * the ground's height difference between the two players and no longer met her ears (muffled, or lost). Her copy
+     * lifts these, so they line up with her listener.
+     */
+    public static boolean emitter2(Object e) {
+        if (inside() || !active() || !(e instanceof fmod.fmod.FMODSoundEmitter)) return false;
+        fmod.fmod.FMODSoundEmitter em = (fmod.fmod.FMODSoundEmitter) e;
+        IsoPlayer b = p2(), a = IsoPlayer.players[0];
+        if (a == null) return true;
+        float da = (em.x - a.getX()) * (em.x - a.getX()) + (em.y - a.getY()) * (em.y - a.getY());
+        float db = (em.x - b.getX()) * (em.x - b.getX()) + (em.y - b.getY()) * (em.y - b.getY());
+        return db < da;
+    }
+
+    // for the 30 s report: whether player 2's listener is being placed, and where
+    private static long listenerTicks, listenerSets;
+    private static int lastSlot = -1;
+    private static float lastX, lastY, lastZ;
+
+    /**
+     * FMOD_Studio_Listener3D as the second copy calls it: Viewpoint always writes listener slot 0 (player 1's). Write
+     * player 2's slot instead, numbered the way the game's SoundListener does: active players before her.
+     */
+    public static void listener3D(int slot, float x, float y, float z, float vx, float vy, float vz,
+                                  float fx, float fy, float fz, float ux, float uy, float uz) {
+        int mine = 0;
+        IsoPlayer[] ps = IsoPlayer.players;
+        for (int i = 0; i < IsoPlayer.numPlayers && i < 1 && i < ps.length; i++) if (ps[i] != null) mine++;
+        listenerSets++; lastSlot = mine; lastX = x; lastY = y; lastZ = z;
+        fmod.javafmod.FMOD_Studio_Listener3D(mine, x, y, z, vx, vy, vz, fx, fy, fz, ux, uy, uz);
+    }
+
+    // ---- the loot/interaction panel, drawn by the second copy into player 2's part of the screen ----
+    // SecondLoader points LootPanel's full-screen size and its two draw calls here (second copy only).
+
+    public static int screenW2() { return IsoCamera.getScreenWidth(1); }
+    public static int screenH2() { return IsoCamera.getScreenHeight(1); }
+
+    public static void renderi2(zombie.core.SpriteRenderer r, zombie.core.textures.Texture t, int x, int y, int w, int h,
+                                float cr, float cg, float cb, float ca, java.util.function.Consumer<zombie.core.textures.TextureDraw> f) {
+        r.renderi(t, x + IsoCamera.getScreenLeft(1), y + IsoCamera.getScreenTop(1), w, h, cr, cg, cb, ca, f);
+    }
+
+    public static void drawString2(zombie.ui.TextManager tm, zombie.ui.UIFont font, double x, double y, String text,
+                                   double cr, double cg, double cb, double ca) {
+        tm.DrawString(font, x + IsoCamera.getScreenLeft(1), y + IsoCamera.getScreenTop(1), text, cr, cg, cb, ca);
+    }
+
+    // ---- the shared sound mix (Patch_MixListener, Patch_MixPanic) ----
+
+    private static final ThreadLocal<IsoPlayer[]> mixForced = ThreadLocal.withInitial(() -> new IsoPlayer[1]);
+
+    private static boolean indoors(IsoPlayer p) {
+        zombie.iso.IsoGridSquare sq = p.getCurrentSquare();
+        return sq != null && sq.isInARoom();
+    }
+
+    private static boolean hears(IsoPlayer p) {
+        return p != null && !p.isDead() && p.getCurrentSquare() != null && !p.hasTrait(zombie.scripting.objects.CharacterTrait.DEAF);
+    }
+
+    /**
+     * Who the mix-wide effects follow. The game says player 1 (the first living, hearing player). With two players:
+     * whoever is outdoors when the other is indoors, so being inside only muffles outdoor sound when both are inside,
+     * and the reverb/room/wall effects follow that same player. Otherwise player 1, as the game does.
+     */
+    public static zombie.characters.IsoGameCharacter mixListener(zombie.characters.IsoGameCharacter game) {
+        IsoPlayer forced = mixForced.get()[0];
+        if (forced != null) return forced;
+        IsoPlayer[] ps = IsoPlayer.players;
+        if (ps.length < 2) return game;
+        IsoPlayer a = ps[0], b = ps[1];
+        if (!hears(a) || !hears(b)) return game;
+        return indoors(a) && !indoors(b) ? b : game;
+    }
+
+    /** Panic muffling: as much as the calmer of the two players is panicking. */
+    public static float mixPanic(Object param, float value) {
+        IsoPlayer[] slot = mixForced.get();
+        if (slot[0] != null || !(param instanceof zombie.audio.parameters.ParameterMoodlePanic)) return value;
+        IsoPlayer[] ps = IsoPlayer.players;
+        if (ps.length < 2 || !hears(ps[0]) || !hears(ps[1])) return value;
+        float min = value;
+        for (int i = 0; i < 2; i++) {
+            slot[0] = ps[i];
+            try {
+                min = Math.min(min, ((zombie.audio.parameters.ParameterMoodlePanic) param).calculateCurrentValue());
+            } finally {
+                slot[0] = null;
+            }
+        }
+        return min;
+    }
+
+    /** Player index as the second copy sees it: player 2 is its player 0 (see players2). */
+    public static int swapIndex(int playerIndex) { return playerIndex == 1 ? 0 : playerIndex == 0 ? 1 : playerIndex; }
+
+    // ---- hooks where both copies have a say (Patch_SimLevel, Patch_ModelRate) ----
+
+    /**
+     * Zombie simulation level: Viewpoint thins out zombies far from "player 0", so the stock copy alone starves the
+     * ones around player 2. Ask the second copy too and keep whichever level simulates more.
+     */
+    public static UpdateSchedulerSimulationLevel simLevel(UpdateSchedulerSimulationLevel stock, Object who, UpdateSchedulerSimulationLevel in) {
+        if (inside() || !active()) return stock;
+        Object r = call("viewpoint.Hooks", "simulationLevel", new Object[] { who, in });
+        if (!(r instanceof UpdateSchedulerSimulationLevel)) return stock;
+        UpdateSchedulerSimulationLevel second = (UpdateSchedulerSimulationLevel) r;
+        return stock == null || second.ordinal() > stock.ordinal() ? second : stock; // FULL is the last constant
+    }
+
+    private static final ThreadLocal<boolean[]> capturing2 = ThreadLocal.withInitial(() -> new boolean[1]);
+
+    /**
+     * SpriteRenderer.drawGeneric for 3D object and item models (doors, furniture, floor items). Viewpoint captures
+     * them into its scene while it has the game draw nearby objects. The game only reaches the stock copy's hook, so:
+     * outside the second copy, offer the drawer to the second copy as well (either may capture it); inside it (the
+     * second copy is the one asking the game to draw), it belongs to the second copy, not the stock one.
+     */
+    public static boolean drawGeneric(boolean stock, Object drawer) {
+        if (broken || second == null || !ready) return stock;
+        boolean[] busy = capturing2.get();
+        if (busy[0]) return stock; // the second copy's own run of this patch
+        if (!inside() && !active()) return stock;
+        busy[0] = true;
+        try {
+            return stock || Boolean.TRUE.equals(call("viewpoint.Hooks", "skipDrawGeneric", new Object[] { drawer }));
+        } finally {
+            busy[0] = false;
+        }
+    }
+
+    private static boolean bonesBefore;
+
+    /** Before the stock copy's modelSlotUpdating: remember whether the game meant to update this slot's bones. */
+    public static void bonesStarting(ModelManager.ModelSlot slot) {
+        if (inside()) return; // the second copy's own run of this patch, from bonesUpdating
+        AnimationPlayer ap = slot != null && slot.character != null ? slot.character.getAnimationPlayer() : null;
+        bonesBefore = ap != null && ap.updateBones;
+    }
+
+    /**
+     * After it: each copy's CharacterRate may switch off bone updates for characters it is pacing. Run the second
+     * copy too, then skip the update only if every copy that paces this character wanted it skipped; otherwise a
+     * zombie both players can see would animate at the slower of the two rates.
+     */
+    public static void bonesUpdating(ModelManager.ModelSlot slot) {
+        if (inside() || !active()) return;
+        AnimationPlayer ap = slot != null && slot.character != null ? slot.character.getAnimationPlayer() : null;
+        if (ap == null || !bonesBefore) { call("viewpoint.Hooks", "modelSlotUpdating", new Object[] { slot }); return; }
+        boolean stockSkip = !ap.updateBones;
+        ap.updateBones = true;
+        call("viewpoint.Hooks", "modelSlotUpdating", new Object[] { slot });
+        boolean secondSkip = !ap.updateBones;
+        boolean stockPaces = paces(Router.class.getClassLoader(), slot.character);
+        boolean secondPaces = paces(second, slot.character);
+        boolean wanted = (stockPaces && !stockSkip) || (secondPaces && !secondSkip) || (!stockPaces && !secondPaces);
+        ap.updateBones = wanted || !(stockSkip || secondSkip);
+    }
+
+    private static final Map<ClassLoader, java.lang.reflect.Field> rateEntries = new HashMap<>();
+
+    /** Whether that copy's CharacterRate keeps a pacing entry for this character. */
+    private static boolean paces(ClassLoader loader, Object character) {
+        try {
+            java.lang.reflect.Field f;
+            synchronized (rateEntries) {
+                f = rateEntries.get(loader);
+                if (f == null) {
+                    f = Class.forName("viewpoint.models.CharacterRate", true, loader).getDeclaredField("entries");
+                    f.setAccessible(true);
+                    rateEntries.put(loader, f);
+                }
+            }
+            return ((Map<?, ?>) f.get(null)).containsKey(character);
+        } catch (Throwable t) {
+            return true; // unknown: let its skip count
+        }
+    }
+
+    // ---- model packs (Patch_PackRegister) ----
+
+    private static final java.util.List<String[]> packs = new java.util.ArrayList<>();
+
+    /** A pack the stock copy accepted: keep it for the second copy, and hand it over now if that copy is running. */
+    public static void packRegistered(String a, String b) {
+        if (inside()) return; // the second copy's own register, from the replay below
+        synchronized (packs) { packs.add(new String[] { a, b }); }
+        if (ready && !broken) call("viewpoint.packs.ModelPacks", "register", new Object[] { a, b });
+    }
+
+    private static void replayPacks() throws Exception {
+        String[][] all;
+        synchronized (packs) { all = packs.toArray(new String[0][]); }
+        for (String[] p : all) method("viewpoint.packs.ModelPacks", "register", 2).invoke(null, (Object) p[0], (Object) p[1]);
+        if (all.length > 0) log("model packs handed to player 2's view: " + all.length);
+    }
+
+    // ---- player 2's view switch (the back-button wheel, see SplitLua) ----
+
+    /** Asks the second copy to cycle first/third/iso; its own renderWorld applies it on player 2's next frame. */
+    public static void cycle2() {
+        if (inside() || !active()) return;
+        call("viewpoint.FP", "cycleView", new Object[0]);
+    }
+
+    /** The view player 2's wheel would switch to next, or null while the second copy isn't running. */
+    public static String next2() {
+        if (inside() || !active()) return null;
+        Object r = call("viewpoint.FP", "nextView", new Object[0]);
+        return r instanceof String ? (String) r : null;
+    }
+
+    // ---- calls into the second copy ----
+
+    /** Fire-and-forget: run the same hook in the second copy. */
+    public static void fwd(String cls, String name, Object... args) {
+        if (inside() || !active()) return;
+        forwarded++;
+        call(cls, name, args);
+    }
+
+    /** Run the hook in the second copy and return its result, or {@code fallback} if it failed. */
+    public static Object route(Object fallback, String cls, String name, Object... args) {
+        routed++;
+        Object r = call(cls, name, args);
+        report();
+        return r != null ? r : fallback;
+    }
+
+    public static boolean routeZ(boolean fallback, String cls, String name, Object... a) { return (Boolean) route(fallback, cls, name, a); }
+    public static int routeI(int fallback, String cls, String name, Object... a) { return (Integer) route(fallback, cls, name, a); }
+    public static float routeF(float fallback, String cls, String name, Object... a) { return (Float) route(fallback, cls, name, a); }
+    public static boolean orZ(boolean primary, String cls, String name, Object... a) {
+        if (inside() || !active()) return primary;
+        Object r = call(cls, name, a);
+        return primary || Boolean.TRUE.equals(r);
+    }
+
+    private static Object call(String cls, String name, Object[] args) {
+        int[] d = depth.get();
+        d[0]++;
+        try {
+            return method(cls, name, args.length).invoke(null, args);
+        } catch (Throwable t) {
+            Throwable c = t instanceof java.lang.reflect.InvocationTargetException ? t.getCause() : t;
+            synchronized (failedOnce) {
+                if (failedOnce.put(cls + "." + name, true) == null) {
+                    log("second view error in " + cls + "." + name + ": " + c);
+                    c.printStackTrace(System.out);
+                }
+            }
+            return null;
+        } finally {
+            d[0]--;
+        }
+    }
+
+    // Matches on argument count too: some names are overloaded (LiveSettings.load() and load(Properties)).
+    private static Method method(String cls, String name, int argc) throws Exception {
+        String key = cls + "#" + name + "/" + argc;
+        synchronized (methods) {
+            Method m = methods.get(key);
+            if (m == null) {
+                for (Method c : Class.forName(cls, true, second).getDeclaredMethods())
+                    if (c.getName().equals(name) && c.getParameterCount() == argc && java.lang.reflect.Modifier.isStatic(c.getModifiers())) { m = c; break; }
+                if (m == null) throw new NoSuchMethodException(key);
+                m.setAccessible(true);
+                methods.put(key, m);
+            }
+            return m;
+        }
+    }
+
+    // ---- lifecycle ----
+
+    private static synchronized void start() {
+        if (ready || broken) return;
+        try {
+            if (second == null) {
+                URL jar = Class.forName("viewpoint.FP").getProtectionDomain().getCodeSource().getLocation();
+                second = new SecondLoader(jar, Router.class.getClassLoader());
+                log("second Viewpoint loaded from " + jar);
+            }
+            int[] d = depth.get();
+            d[0]++;
+            try {
+                // Settings first, as SettingsWindow.update does for the stock copy each UI frame (all three run once).
+                // Without them the second copy never reads viewpoint-live.properties, so its setup screen counts as
+                // unfinished and first person never switches on.
+                method("viewpoint.platform.Graphics", "start", 0).invoke(null);
+                method("viewpoint.platform.Keys", "start", 0).invoke(null);
+                method("viewpoint.platform.LiveSettings", "load", 0).invoke(null);
+                // Game sounds load through the stock copy, so a second pre-decoded sound cache is ~128 MiB never used.
+                // put() changes the in-memory value only; nothing in the second copy saves settings.
+                method("viewpoint.platform.LiveSettings", "put", 2).invoke(null, "assets.soundFiles", "false");
+                // As SettingsWindow.update does next for the stock copy: list the shader packs and re-apply the saved
+                // pick. Without it the saved pack (e.g. trueweathers) is not a known choice yet and the second copy
+                // draws the plain default pack: no pack passes, no eye adaptation, black at night.
+                method("viewpoint.platform.Graphics", "update", 0).invoke(null);
+                // ...then, as SettingsWindow.update goes on to do: controller binds and glyphs, and Graphics.changed,
+                // which is what actually switches to the chosen pack with its presets and options.
+                // (Not LiveSettings.save: the second copy never writes the settings file.)
+                method("viewpoint.platform.PadGlyphs", "update", 0).invoke(null);
+                method("viewpoint.platform.PadBinds", "refresh", 0).invoke(null);
+                method("viewpoint.platform.Graphics", "changed", 0).invoke(null);
+                replayPacks();
+                // Same start-up the stock copy gets from its own hooks; gameLoaded also clears stale caches on re-join.
+                method("viewpoint.Hooks", "gameLoaded", 0).invoke(null);
+                method("viewpoint.assets.Warmup", "playStarted", 0).invoke(null);
+                method("viewpoint.game.AnimalSets", "load", 0).invoke(null);
+            } finally {
+                d[0]--;
+            }
+            ready = true;
+            log("second view ready for player 2");
+        } catch (Throwable t) {
+            broken = true; // never retry a failed start every frame
+            log("second view failed to start, player 2 stays vanilla: " + t);
+            t.printStackTrace(System.out);
+        }
+    }
+
+    static void log(String s) { System.out.println("[ViewpointSplit] " + s); }
+
+    private static void report() {
+        long now = System.nanoTime();
+        if (now - lastReport < 30_000_000_000L) return;
+        lastReport = now;
+        log("routed " + routed + " / forwarded " + forwarded + " calls to player 2's view in the last 30s");
+        IsoPlayer p = p2();
+        log("player 2's sound listener: ticks " + listenerTicks + ", placed " + listenerSets
+                + (lastSlot < 0 ? "" : " (slot " + lastSlot + " at " + lastX + "," + lastY + "," + lastZ + ")")
+                + (p == null ? "" : ", player 2 at " + p.getX() + "," + p.getY() + "," + p.getZ()));
+        routed = forwarded = listenerTicks = listenerSets = 0;
+    }
+
+    // ---- replacements used by SecondLoader's rewrites (the second copy only) ----
+
+    private static final IsoPlayer[] swapped = new IsoPlayer[4];
+    private static final boolean[] noButtons = new boolean[64];
+
+    /** IsoPlayer.players as the second copy sees it: player 2 in slot 0, player 1 in slot 1. */
+    public static IsoPlayer[] players2() {
+        IsoPlayer[] ps = IsoPlayer.players;
+        IsoPlayer[] out = ps.length == swapped.length ? swapped : new IsoPlayer[ps.length];
+        System.arraycopy(ps, 0, out, 0, ps.length);
+        if (ps.length > 1) { out[0] = ps[1]; out[1] = ps[0]; }
+        return out;
+    }
+
+    public static IsoPlayer instance2() {
+        IsoPlayer p = p2();
+        return p != null ? p : IsoPlayer.getInstance();
+    }
+
+    /** SplitScreen.count for the second copy: it always plays "alone". */
+    public static int one(Object[] players) {
+        for (Object p : players) if (p != null) return 1;
+        return 0;
+    }
+
+    public static boolean[] noButtons() { return noButtons; }
+}
