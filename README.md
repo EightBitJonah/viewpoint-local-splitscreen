@@ -38,8 +38,9 @@ Lua side: player 2's wheel slice (`ViewpointSplit_Pad.lua`), per-player interact
 (`ViewpointSplit_Interact.lua`), and base-game splitscreen fixes: medical checks between local players and the
 controller navigation highlight on the co-op character creation screens.
 
-Player 2's interaction panel is drawn on her part of the screen (her copy's screen-size and draw calls are
-remapped while loading). Player 2's copy also follows player 1's rendering settings live (shader pack, pack options,
+Each player's interaction panel is drawn on their own part of the screen: player 2's copy has its screen-size and
+draw calls remapped while loading, and while player 1's panel renders, `Core.getScreenWidth/Height` give player 1's
+part of the screen (`Patch_PanelArea`, guarded against re-entering itself). Player 2's copy also follows player 1's rendering settings live (shader pack, pack options,
 model packs, world detail; `Patch_SettingsSync`); camera, view, controls and gameplay settings stay per player.
 
 Viewpoint itself is not included or redistributed; the second copy is loaded from the player's installed Viewpoint.

@@ -252,6 +252,42 @@ public final class Router {
         }
     }
 
+    // ---- player 1's interaction panel (Patch_PanelArea, Patch_ScreenWidth/Height) ----
+
+    private static volatile Thread panelThread; // the thread drawing player 1's panel, while it does
+
+    public static void panelBegin() {
+        if (!inside() && active()) panelThread = Thread.currentThread();
+    }
+
+    public static void panelEnd() { panelThread = null; }
+
+    /** Core.getScreenWidth while player 1's panel renders in split-screen: player 1's part of the screen. */
+    public static int panelWidth(int whole) {
+        Thread t = Thread.currentThread();
+        if (panelThread != t) return whole;
+        // IsoCamera.getScreenWidth(0) is Core.getScreenWidth() halved, and that inner call comes back through this
+        // patch: switch it off for the lookup so the inner call gets the plain window size (no recursion).
+        panelThread = null;
+        try {
+            return IsoCamera.getScreenWidth(0);
+        } finally {
+            panelThread = t;
+        }
+    }
+
+    /** Core.getScreenHeight while player 1's panel renders in split-screen. Same guard as panelWidth. */
+    public static int panelHeight(int whole) {
+        Thread t = Thread.currentThread();
+        if (panelThread != t) return whole;
+        panelThread = null;
+        try {
+            return IsoCamera.getScreenHeight(0);
+        } finally {
+            panelThread = t;
+        }
+    }
+
     // ---- settings follow player 1's (Patch_SettingsSync) ----
 
     private static long lastSettingsSync;
