@@ -252,6 +252,56 @@ public final class Router {
         }
     }
 
+    // ---- settings follow player 1's (Patch_SettingsSync) ----
+
+    private static long lastSettingsSync;
+    private static boolean settingsSyncFailed;
+    private static Method stockAll, stockValue;
+    private static java.lang.reflect.Field stockKey;
+
+    /**
+     * Player 2's copy reads Viewpoint's settings once, when it starts. Anything that changes afterwards (a shader pack
+     * picked in the settings window, or switched by an add-on such as TrueWeathers a few seconds into play) never
+     * reached it, so the two views drifted apart. About once a second, copy every setting whose value differs from
+     * player 1's copy into player 2's, in memory only; her copy's own Graphics.changed then applies it.
+     */
+    public static void syncSettings2() {
+        if (inside() || !active()) return;
+        long now = System.nanoTime();
+        if (now - lastSettingsSync < 1_000_000_000L) return;
+        lastSettingsSync = now;
+        try {
+            if (stockAll == null) {
+                ClassLoader app = Router.class.getClassLoader();
+                Class<?> ls = Class.forName("viewpoint.platform.LiveSettings", true, app);
+                Method all = ls.getDeclaredMethod("all");
+                Method value = ls.getDeclaredMethod("value", String.class);
+                java.lang.reflect.Field key = Class.forName("viewpoint.platform.LiveSettings$Setting", true, app).getDeclaredField("key");
+                all.setAccessible(true);
+                value.setAccessible(true);
+                key.setAccessible(true);
+                stockAll = all;
+                stockValue = value;
+                stockKey = key;
+            }
+            int changed = 0;
+            for (Object setting : new java.util.ArrayList<>((java.util.List<?>) stockAll.invoke(null))) {
+                String key = (String) stockKey.get(setting);
+                if (key == null || key.equals("assets.soundFiles")) continue; // player 2's copy keeps its own (off)
+                String mine = (String) stockValue.invoke(null, key);
+                if (mine == null || mine.equals(call("viewpoint.platform.LiveSettings", "value", new Object[] { key }))) continue;
+                call("viewpoint.platform.LiveSettings", "put", new Object[] { key, mine });
+                changed++;
+            }
+            if (changed > 0) log("player 2's view took " + changed + " setting change(s) from player 1's");
+        } catch (Throwable t) {
+            if (!settingsSyncFailed) {
+                settingsSyncFailed = true;
+                log("could not sync player 2's settings: " + t);
+            }
+        }
+    }
+
     // ---- model packs (Patch_PackRegister) ----
 
     private static final java.util.List<String[]> packs = new java.util.ArrayList<>();
