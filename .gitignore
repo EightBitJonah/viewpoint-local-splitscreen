@@ -3,3 +3,4 @@ build-check/
 __pycache__/
 *.pyc
 ViewpointSplit.zip
+ViewpointSplit-*.zip
