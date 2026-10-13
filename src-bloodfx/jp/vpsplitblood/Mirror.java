@@ -62,7 +62,8 @@ public final class Mirror {
     }
 
     private static boolean ready() {
-        if (failed || !Router.active()) return false;
+        // Player 2's copy of Blood FX loads its own copy of this class (it names bloodfx.*); only the shared one acts.
+        if (failed || !mine(Mirror.class) || !Router.active()) return false;
         try {
             if (inside == null) {
                 inside = Router.class.getDeclaredMethod("inside");
