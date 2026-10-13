@@ -45,7 +45,7 @@ model packs, world detail; `Patch_SettingsSync`); camera, view, controls and gam
 
 ## Optional: Blood FX on player 2's screen
 
-`ViewpointSplitBloodFX` ("Viewpoint Local Splitscreen Add-on - Blood FX") is a second mod in the same Workshop item,
+`ViewpointSplitBloodFX` ("Viewpoint Local Splitscreen Add-on - Blood FX Patch (Optional)") is a second mod in the same Workshop item,
 switched on or off in the mod list. It needs [Blood FX for Viewpoint](https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160).
 Blood FX hears about hits only in player 1's copy (its hit and giblet patches sit on game classes), so player 2's copy
 had no blood to draw. The patch hands every spray player 1's copy turns into drops (`BloodFx.emit`) and every pool it
