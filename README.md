@@ -59,9 +59,9 @@ Viewpoint itself is not included or redistributed; the second copy is loaded fro
 
 ```
 Contents/mods/ViewpointSplit/   the mod (what the Workshop gets)
-Contents/mods/ViewpointSplitBloodFX/  optional Blood FX patch (src-bloodfx/)
   42/media/java/client/         ViewpointSplit.jar
   42/media/lua/client/          Lua
+Contents/mods/ViewpointSplitBloodFX/  optional Blood FX patch (source in src-bloodfx/)
 src/jp/viewpointsplit/          Java source (H_*.java are generated)
 tools/                          build.sh, selfcheck.sh, gen_patches.py, hook_sigs.txt, SelfCheck/AddonCheck
 preview.png, workshop.txt       Workshop page
