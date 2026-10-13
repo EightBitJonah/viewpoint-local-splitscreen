@@ -22,6 +22,14 @@ description=
 description=[h2]Optional[/h2]
 description=Using [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url]? Also enable [b]Blood FX Patch (Optional)[/b] so player 2 sees the blood too.
 description=
+description=[h2]Troubleshooting[/h2]
+description=[list]
+description=[*] [b]Viewpoint turns off when player 2 joins, or player 2 has no eye in their radial menu:[/b] make sure this mod is last in the mod list, both in the main list and the save's list. Mod sorters can move it, so check again after sorting.
+description=[*] [b]Still nothing:[/b] ZombieBuddy may have blocked the mod. Check console.txt for "Blocking Java mod" and ViewpointSplit. If it is there, remove the ViewpointSplit entries from ~/.zombie_buddy/mod_approvals.json (on Windows, C:\Users\<you>\.zombie_buddy) and choose Allow next launch.
+description=[*] [b]Player 1's controller does not open Viewpoint's radial menu:[/b] press a button on player 1's controller before player 2 joins.
+description=[*] [b]The game closes by itself after a long session:[/b] two first-person views use a lot of memory. Save and restart every couple of hours.
+description=[/list]
+description=
 description=Viewpoint and ZombieBuddy are not included. Credit to their authors.
 tags=Build 42;Misc
 visibility=public
