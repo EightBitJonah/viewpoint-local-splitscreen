@@ -43,6 +43,16 @@ draw calls remapped while loading, and while player 1's panel renders, `Core.get
 part of the screen (`Patch_PanelArea`, guarded against re-entering itself). Player 2's copy also follows player 1's rendering settings live (shader pack, pack options,
 model packs, world detail; `Patch_SettingsSync`); camera, view, controls and gameplay settings stay per player.
 
+## Optional: Blood FX on player 2's screen
+
+`ViewpointSplitBloodFX` ("Viewpoint Local Splitscreen Add-on - Blood FX Patch (Optional)") is a second mod in the same Workshop item,
+switched on or off in the mod list. It needs [Blood FX for Viewpoint](https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160).
+Blood FX hears about hits only in player 1's copy (its hit and giblet patches sit on game classes), so player 2's copy
+had no blood to draw. The patch hands every spray player 1's copy turns into drops (`BloodFx.emit`) and every pool it
+lays to player 2's copy, which simulates and draws its own, and keeps player 2's copy on player 1's Blood FX settings
+(`src-bloodfx/`, built by `tools/build_bloodfx.sh` after `tools/build.sh`). Keep ViewpointSplit itself last in the
+mod list.
+
 Viewpoint itself is not included or redistributed; the second copy is loaded from the player's installed Viewpoint.
 
 ## Layout
@@ -51,6 +61,7 @@ Viewpoint itself is not included or redistributed; the second copy is loaded fro
 Contents/mods/ViewpointSplit/   the mod (what the Workshop gets)
   42/media/java/client/         ViewpointSplit.jar
   42/media/lua/client/          Lua
+Contents/mods/ViewpointSplitBloodFX/  optional Blood FX patch (source in src-bloodfx/)
 src/jp/viewpointsplit/          Java source (H_*.java are generated)
 tools/                          build.sh, selfcheck.sh, gen_patches.py, hook_sigs.txt, SelfCheck/AddonCheck
 preview.png, workshop.txt       Workshop page

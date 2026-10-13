@@ -7,6 +7,8 @@ description=Viewpoint only gives first person to player 1. This add-on gives pla
 description=
 description=Your Viewpoint settings, shader pack, model packs and Viewpoint add-ons apply to both players.
 description=
+description=[b]Optional: Blood FX on player 2's screen.[/b] If you use [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url], also enable "Viewpoint Local Splitscreen Add-on - Blood FX Patch (Optional)" in the mod list, so player 2 sees the blood too. Keep the main add-on last in the mod list.
+description=
 description=[b]Requires[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url] (2.3.0+) and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528]Viewpoint[/url], Build 42.21+. Player 2 plays on a controller.
 description=
 description=Made against a specific Viewpoint version, so a Viewpoint update may need an update here too.

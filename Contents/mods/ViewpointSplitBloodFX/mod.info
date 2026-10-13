@@ -1,0 +1,12 @@
+name=Viewpoint Local Splitscreen Add-on - Blood FX Patch (Optional)
+id=ViewpointSplitBloodFX
+poster=poster.png
+icon=icon.png
+require=\ZombieBuddy,\Viewpoint,\ViewpointSplit,\ViewpointBloodFX
+loadModAfter=\ZombieBuddy,\Viewpoint,\ViewpointBloodFX,\ViewpointBloodFXAddon
+description=Optional: shows Blood FX for Viewpoint on player 2's half of the screen too. Needs Viewpoint Local Splitscreen Add-on and Blood FX for Viewpoint.
+modversion=1.0
+versionMin=42.21
+ZBVersionMin=2.3.0
+javaJarFile=media/java/client/ViewpointSplitBloodFX.jar
+javaPkgName=jp.vpsplitblood
