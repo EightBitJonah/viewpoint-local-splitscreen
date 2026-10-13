@@ -1,18 +1,27 @@
 version=1
 id=3818586767
 title=Viewpoint Local Splitscreen Add-on
-description=Play [b]Viewpoint[/b] in local splitscreen.
+description=Play Viewpoint in local splitscreen. Each player gets their own first-person view on their half of the screen.
 description=
-description=Viewpoint only gives first person to player 1. This add-on gives player 2 their own Viewpoint on their half of the screen: their own camera, controls, interaction menu, graphics settings and sound, as if they were playing alone. Player 2 switches to first person from their back-button wheel.
+description=[h2]Requirements[/h2]
+description=[list]
+description=[*] Project Zomboid Build 42.21
+description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url] 2.3.0+
+description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528]Viewpoint[/url]
+description=[*] Player 2 on a controller
+description=[/list]
 description=
-description=Your Viewpoint settings, shader pack, model packs and Viewpoint add-ons apply to both players.
+description=[h2]How to use[/h2]
+description=[olist]
+description=[*] Enable ZombieBuddy, Viewpoint and this mod. Keep this mod last in the mod list.
+description=[*] When ZombieBuddy asks to allow this mod, choose Allow.
+description=[*] Load a game and add player 2.
+description=[*] Player 2 opens their radial menu and picks the eye to switch to first person.
+description=[/olist]
 description=
-description=[b]Optional: Blood FX on player 2's screen.[/b] If you use [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url], also enable "Viewpoint Local Splitscreen Add-on - Blood FX Patch (Optional)" in the mod list, so player 2 sees the blood too. Keep the main add-on last in the mod list.
+description=[h2]Optional[/h2]
+description=Using [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url]? Also enable [b]Blood FX Patch (Optional)[/b] so player 2 sees the blood too.
 description=
-description=[b]Requires[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url] (2.3.0+) and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528]Viewpoint[/url], Build 42.21+. Player 2 plays on a controller.
-description=
-description=Made against a specific Viewpoint version, so a Viewpoint update may need an update here too.
-description=
-description=All credit for Viewpoint goes to its author, and for ZombieBuddy to zed_0xff. Neither is included; subscribe to both.
+description=Viewpoint and ZombieBuddy are not included. Credit to their authors.
 tags=Build 42;Misc
 visibility=public
