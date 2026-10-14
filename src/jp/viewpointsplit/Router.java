@@ -17,7 +17,11 @@ public final class Router {
     private static volatile ClassLoader second;
     private static volatile boolean ready;
     private static volatile boolean broken;
-    private static final Map<String, Method> methods = new HashMap<>();
+    // class -> "name/argc" -> method in the second copy. Lookups reuse the patches' constant strings, so the hot path
+    // (hooks fired per character per frame) neither builds a key nor takes a lock.
+    private static final Map<String, Map<String, Method>> methods = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object[] NO_ARGS = {};
+    private static final Object FAILED = new Object(); // tryCall's answer when the call threw
     // >0 while this thread is running code inside the second copy; stops patches re-routing into it
     private static final ThreadLocal<int[]> depth = ThreadLocal.withInitial(() -> new int[1]);
     private static final Map<String, Boolean> failedOnce = new HashMap<>();
@@ -37,9 +41,17 @@ public final class Router {
     /** True once the second copy is running and player 2 exists. */
     public static boolean active() {
         if (!ready || broken) return false;
-        if (p2() == null) { ready = false; log("player 2 left; second view parked"); return false; }
+        if (p2() == null) {
+            ready = false;
+            releasePending = true; // releaseParked, on the next UI frame
+            log("player 2 left; second view parked");
+            return false;
+        }
         return true;
     }
+
+    /** Player 2's copy's class loader while it runs and this thread is not inside it, else null (for add-on mods). */
+    public static ClassLoader secondCopy() { return !inside() && active() ? second : null; }
 
     // Context tests used by the generated patches. All are false inside the second copy.
     public static boolean render2() {
@@ -226,25 +238,24 @@ public final class Router {
         ap.updateBones = true;
         call("viewpoint.Hooks", "modelSlotUpdating", new Object[] { slot });
         boolean secondSkip = !ap.updateBones;
-        boolean stockPaces = paces(Router.class.getClassLoader(), slot.character);
-        boolean secondPaces = paces(second, slot.character);
+        boolean stockPaces = paces(false, slot.character);
+        boolean secondPaces = paces(true, slot.character);
         boolean wanted = (stockPaces && !stockSkip) || (secondPaces && !secondSkip) || (!stockPaces && !secondPaces);
         ap.updateBones = wanted || !(stockSkip || secondSkip);
     }
 
-    private static final Map<ClassLoader, java.lang.reflect.Field> rateEntries = new HashMap<>();
+    // Each copy's CharacterRate.entries, looked up once: this runs for every animated character.
+    private static volatile java.lang.reflect.Field stockRate, secondRate;
 
     /** Whether that copy's CharacterRate keeps a pacing entry for this character. */
-    private static boolean paces(ClassLoader loader, Object character) {
+    private static boolean paces(boolean secondCopy, Object character) {
         try {
-            java.lang.reflect.Field f;
-            synchronized (rateEntries) {
-                f = rateEntries.get(loader);
-                if (f == null) {
-                    f = Class.forName("viewpoint.models.CharacterRate", true, loader).getDeclaredField("entries");
-                    f.setAccessible(true);
-                    rateEntries.put(loader, f);
-                }
+            java.lang.reflect.Field f = secondCopy ? secondRate : stockRate;
+            if (f == null) {
+                ClassLoader loader = secondCopy ? second : Router.class.getClassLoader();
+                f = Class.forName("viewpoint.models.CharacterRate", true, loader).getDeclaredField("entries");
+                f.setAccessible(true);
+                if (secondCopy) secondRate = f; else stockRate = f;
             }
             return ((Map<?, ?>) f.get(null)).containsKey(character);
         } catch (Throwable t) {
@@ -292,25 +303,38 @@ public final class Router {
 
     private static long lastSettingsSync;
 
-    // Rendering settings, shared by both views. Everything else (camera.*, thirdPersonCamera.*, view.*, keys.*, pad.*,
-    // mouse.*, loot.*, gunplay.*, movement.*, game.*, debug.*, ...) is per player and stays as player 2's copy has it.
-    private static final String[] SHARED = { "graphics.", "pack.", "packPreset.", "packs.", "minecraft.", "minecraftProfile.",
-            "lod.", "far.", "floors.", "glass.", "relief.", "chunks.", "roofs.", "plants.", "models.", "sprites.", "corpses." };
+    // Settings player 2's copy keeps its own value for: the sound cache (set in start), and the ones Viewpoint writes
+    // while playing rather than from its settings window: first or third person on foot and seated (ThirdPerson.poll),
+    // the shoulder (swapped in third person) and the seated eye height (SeatedEye). Every other setting follows player
+    // 1's: player 2 has no settings window, so anything kept "per player" was only ever frozen at what it was when she
+    // joined (loot menu, controller binds, camera, ...). That included onboarding.finished/edition, which FP.toggle
+    // checks before switching to first person (Onboarding.blocks): set up after she joined, her copy never let her in.
+    private static final String[] OWN = { "assets.soundFiles", "camera.thirdPersonOnFoot", "camera.thirdPersonSeated",
+            "camera.shoulder", "debug.seatedEye" };
+
 
     private static boolean shared(String key) {
-        for (String prefix : SHARED) if (key.startsWith(prefix)) return true;
-        return false;
+        for (String own : OWN) if (key.equals(own)) return false;
+        return true;
     }
+
+    private static final int LOGGED_KEYS = 12; // a long sync (e.g. a new shader pack's options) logs the first few
+
+    // Player 1's value of each setting as of the last sync. Only settings player 1 changed since then are pushed, so a
+    // setting player 2's copy writes itself while playing is left alone until player 1 changes it. Cleared when her
+    // copy starts, so it first takes everything that differs.
+    private static final Map<String, String> pushed = new java.util.concurrent.ConcurrentHashMap<>();
     private static boolean settingsSyncFailed;
-    private static Method stockAll, stockValue;
+    private static Method stockAll, stockText;
     private static java.lang.reflect.Field stockKey;
+    private static final java.util.ArrayList<Object> scan = new java.util.ArrayList<>(); // reused each sync
 
     /**
      * Player 2's copy reads Viewpoint's settings once, when it starts. Anything that changes afterwards (a shader pack
      * picked in the settings window, or switched by an add-on such as TrueWeathers a few seconds into play) never
-     * reached it, so the two views drifted apart. About once a second, copy every rendering setting (SHARED) whose
-     * value differs from player 1's copy into player 2's, in memory only; her copy's own Graphics.changed then applies
-     * it. Camera, view, controls and gameplay settings stay per player.
+     * reached it, so the two views drifted apart. About once a second, copy every setting (all but OWN) that player 1
+     * changed since the last sync and that differs from player 2's copy, in memory only; her copy's Graphics.changed applies
+     * rendering changes, and controller bind changes are re-read here as SettingsWindow.update does for player 1.
      */
     public static void syncSettings2() {
         if (inside() || !active()) return;
@@ -321,26 +345,45 @@ public final class Router {
             if (stockAll == null) {
                 ClassLoader app = Router.class.getClassLoader();
                 Class<?> ls = Class.forName("viewpoint.platform.LiveSettings", true, app);
+                Class<?> setting = Class.forName("viewpoint.platform.LiveSettings$Setting", true, app);
                 Method all = ls.getDeclaredMethod("all");
-                Method value = ls.getDeclaredMethod("value", String.class);
-                java.lang.reflect.Field key = Class.forName("viewpoint.platform.LiveSettings$Setting", true, app).getDeclaredField("key");
+                // Setting.text, not LiveSettings.value(key): value looks the key up through the whole list again,
+                // which made every sync quadratic in the number of settings.
+                Method text = setting.getDeclaredMethod("text");
+                java.lang.reflect.Field key = setting.getDeclaredField("key");
                 all.setAccessible(true);
-                value.setAccessible(true);
+                text.setAccessible(true);
                 key.setAccessible(true);
                 stockAll = all;
-                stockValue = value;
+                stockText = text;
                 stockKey = key;
             }
             StringBuilder changed = new StringBuilder();
-            for (Object setting : new java.util.ArrayList<>((java.util.List<?>) stockAll.invoke(null))) {
+            int count = 0;
+            boolean pad = false;
+            scan.clear();
+            scan.addAll((java.util.List<?>) stockAll.invoke(null));
+            for (Object setting : scan) {
                 String key = (String) stockKey.get(setting);
                 if (key == null || !shared(key)) continue;
-                String mine = (String) stockValue.invoke(null, key);
-                if (mine == null || mine.equals(call("viewpoint.platform.LiveSettings", "value", new Object[] { key }))) continue;
-                call("viewpoint.platform.LiveSettings", "put", new Object[] { key, mine });
-                changed.append(' ').append(key).append('=').append(mine);
+                String mine = (String) stockText.invoke(setting);
+                if (mine == null || mine.equals(pushed.get(key))) continue; // unchanged on player 1's side
+                Object theirs = tryCall("viewpoint.platform.LiveSettings", "value", new Object[] { key });
+                if (theirs == FAILED) continue; // try again next sync
+                if (!mine.equals(theirs)) {
+                    // Only a put that went through counts as pushed; a failed one is retried next sync.
+                    if (tryCall("viewpoint.platform.LiveSettings", "put", new Object[] { key, mine }) == FAILED) continue;
+                    pad |= key.startsWith("pad.");
+                    if (count++ < LOGGED_KEYS) changed.append(' ').append(key).append('=').append(mine);
+                }
+                pushed.put(key, mine);
             }
-            if (changed.length() > 0) log("player 2's view took player 1's rendering settings:" + changed);
+            scan.clear();
+            if (pad) {
+                call("viewpoint.platform.PadGlyphs", "update", NO_ARGS);
+                call("viewpoint.platform.PadBinds", "refresh", NO_ARGS);
+            }
+            if (count > 0) log("player 2's view took player 1's settings:" + changed + (count > LOGGED_KEYS ? " (+" + (count - LOGGED_KEYS) + " more)" : ""));
         } catch (Throwable t) {
             if (!settingsSyncFailed) {
                 settingsSyncFailed = true;
@@ -391,6 +434,13 @@ public final class Router {
         call(cls, name, args);
     }
 
+    /** fwd for hooks without arguments (modelSlotUpdated, frameSwapped, ...): no varargs array a call. */
+    public static void fwd(String cls, String name) {
+        if (inside() || !active()) return;
+        forwarded++;
+        call(cls, name, NO_ARGS);
+    }
+
     /** Run the hook in the second copy and return its result, or {@code fallback} if it failed. */
     public static Object route(Object fallback, String cls, String name, Object... args) {
         routed++;
@@ -409,6 +459,12 @@ public final class Router {
     }
 
     private static Object call(String cls, String name, Object[] args) {
+        Object r = tryCall(cls, name, args);
+        return r == FAILED ? null : r;
+    }
+
+    /** As call, but a call that threw answers FAILED, so callers can tell it from a void method or a null result. */
+    private static Object tryCall(String cls, String name, Object[] args) {
         int[] d = depth.get();
         d[0]++;
         try {
@@ -421,26 +477,29 @@ public final class Router {
                     c.printStackTrace(System.out);
                 }
             }
-            return null;
+            return FAILED;
         } finally {
             d[0]--;
         }
     }
 
-    // Matches on argument count too: some names are overloaded (LiveSettings.load() and load(Properties)).
+    // Matches on argument count too: some names are overloaded (LiveSettings.load() and load(Properties)). The name
+    // key is only built on a miss; hits look up the patches' own constant strings.
     private static Method method(String cls, String name, int argc) throws Exception {
-        String key = cls + "#" + name + "/" + argc;
-        synchronized (methods) {
-            Method m = methods.get(key);
-            if (m == null) {
-                for (Method c : Class.forName(cls, true, second).getDeclaredMethods())
-                    if (c.getName().equals(name) && c.getParameterCount() == argc && java.lang.reflect.Modifier.isStatic(c.getModifiers())) { m = c; break; }
-                if (m == null) throw new NoSuchMethodException(key);
-                m.setAccessible(true);
-                methods.put(key, m);
-            }
-            return m;
-        }
+        Map<String, Method> byName = methods.get(cls);
+        if (byName == null) byName = methods.computeIfAbsent(cls, k -> new java.util.concurrent.ConcurrentHashMap<>());
+        Method m = byName.get(name);
+        if (m != null && m.getParameterCount() == argc) return m;
+        String key = name + "/" + argc;
+        m = byName.get(key);
+        if (m != null) return m;
+        for (Method c : Class.forName(cls, true, second).getDeclaredMethods())
+            if (c.getName().equals(name) && c.getParameterCount() == argc && java.lang.reflect.Modifier.isStatic(c.getModifiers())) { m = c; break; }
+        if (m == null) throw new NoSuchMethodException(cls + "#" + key);
+        m.setAccessible(true);
+        byName.putIfAbsent(key, m);
+        byName.putIfAbsent(name, m); // the first arity seen gets the allocation-free slot
+        return m;
     }
 
     // ---- lifecycle ----
@@ -483,6 +542,9 @@ public final class Router {
             } finally {
                 d[0]--;
             }
+            pushed.clear(); // a fresh copy: let the next sync bring it in line with player 1 again
+            releasePending = false; // back before her caches were let go: keep them
+            drainFrames = 0;
             ready = true;
             log("second view ready for player 2");
         } catch (Throwable t) {
@@ -490,6 +552,70 @@ public final class Router {
             log("second view failed to start, player 2 stays vanilla: " + t);
             t.printStackTrace(System.out);
         }
+    }
+
+    // ---- letting go of a parked copy's caches (Patch_SettingsSync, Patch_ParkRelease) ----
+
+    // Viewpoint has no teardown for a whole copy (its GL objects would leak if the loader were simply dropped, and a
+    // fresh copy on re-join would leak another set), so a parked copy keeps its classes but lets go of its caches the
+    // way Viewpoint itself starts over when the cell changes or the view switches (FP.resetCaches, FarWorld.clear).
+    // Those retire their GPU memory to Retirement, which frees it after a GPU fence passes; the copy's own frames
+    // drive that, and a parked copy has none, so the render thread drives it here for a few frames.
+    private static volatile boolean releasePending;
+    private static volatile int drainFrames;
+    private static String releasedFrom;
+
+    /** UI frame end, main thread (where Viewpoint resets its own caches): a parked copy lets go of its caches. */
+    public static void releaseParked() {
+        if (!releasePending || ready || broken || second == null || inside()) return;
+        releasePending = false;
+        releasedFrom = poolReport();
+        call("viewpoint.FP", "resetCaches", NO_ARGS);
+        call("viewpoint.far.FarWorld", "clear", NO_ARGS);
+        int[] d = depth.get();
+        d[0]++;
+        try {
+            // CPU caches (Caches.balance's): all of them, oldest first, as far as they go.
+            java.lang.reflect.Field f = Class.forName("viewpoint.platform.Caches", true, second).getDeclaredField("caches");
+            f.setAccessible(true);
+            Method evict = Class.forName("viewpoint.platform.Caches$Cache", true, second).getMethod("evictBefore", long.class);
+            for (Object cache : new java.util.ArrayList<>((java.util.List<?>) f.get(null))) evict.invoke(cache, Long.MAX_VALUE);
+        } catch (Throwable t) {
+            log("could not empty player 2's CPU caches: " + t);
+        } finally {
+            d[0]--;
+        }
+        drainFrames = 8;
+    }
+
+    /** After each frame is presented, render thread: free what the parked copy retired once the GPU is done with it. */
+    public static void frameSwapped() {
+        if (drainFrames <= 0 || inside()) return;
+        if (ready) { drainFrames = 0; return; } // she is back: her own frames drive it again
+        call("viewpoint.render.Retirement", "drawn", new Object[] { Long.MAX_VALUE });
+        call("viewpoint.render.Retirement", "collect", NO_ARGS);
+        if (--drainFrames == 0) log("player 2's view let go of its caches; memory MiB used/cap before:" + releasedFrom + " after:" + poolReport());
+    }
+
+    /** For MemLog: whether player 2's copy is loaded, running or parked. */
+    static String state() {
+        if (broken) return "failed";
+        if (second == null) return "not loaded";
+        if (ready) return "in";
+        return drainFrames > 0 ? "parked, releasing" : "parked";
+    }
+
+    /** For MemLog: player 2's copy's pools, or nothing before it is loaded. */
+    static String secondPools() {
+        return second == null || broken || inside() ? "" : " | player 2:" + poolReport();
+    }
+
+    private static String poolReport() {
+        Object r = call("viewpoint.platform.Pool", "report", NO_ARGS);
+        if (!(r instanceof String)) return " ?";
+        String s = (String) r;
+        int at = s.indexOf(':');
+        return at < 0 ? s : s.substring(at + 1);
     }
 
     static void log(String s) { System.out.println("[ViewpointSplit] " + s); }

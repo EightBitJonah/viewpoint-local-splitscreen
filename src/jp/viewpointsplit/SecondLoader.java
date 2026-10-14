@@ -87,12 +87,13 @@ final class SecondLoader extends URLClassLoader {
             c.setUseCaches(false);
             try (java.util.jar.JarFile jf = c.getJarFile()) {
                 java.util.Set<String> packages = new java.util.HashSet<>();
+                String[][] also = prefixes(copiedPackages);
                 boolean uses = false;
                 for (java.util.jar.JarEntry e : java.util.Collections.list(jf.entries())) {
                     String n = e.getName();
                     if (!n.endsWith(".class") || n.startsWith("META-INF/")) continue;
                     if (n.indexOf('/') > 0) packages.add(n.substring(0, n.lastIndexOf('/')));
-                    if (!uses) try (InputStream in = jf.getInputStream(e)) { uses = refs(in.readAllBytes(), copiedPackages); }
+                    if (!uses) try (InputStream in = jf.getInputStream(e)) { uses = refs(in.readAllBytes(), also); }
                 }
                 if (!uses) return false;
                 copiedPackages.addAll(packages);
@@ -105,9 +106,14 @@ final class SecondLoader extends URLClassLoader {
         }
     }
 
-    // Any constant naming viewpoint.* (or one of {@code also}, in internal form): class and type references, and the
+    /** For each package (internal form): {"p/", "Lp/", "p."}, the three spellings refs looks for, built once a scan. */
+    static String[][] prefixes(java.util.Set<String> packages) {
+        return packages.stream().map(p -> new String[] { p + "/", "L" + p + "/", p.replace('/', '.') + "." }).toArray(String[][]::new);
+    }
+
+    // Any constant naming viewpoint.* (or one of {@code also}, from prefixes): class and type references, and the
     // plain strings that reflection-based add-ons and @Patch(className = "viewpoint...") use.
-    static boolean refs(byte[] b, java.util.Set<String> also) {
+    static boolean refs(byte[] b, String[][] also) {
         ClassReader r = new ClassReader(b);
         for (int i = 1; i < r.getItemCount(); i++) {
             int off = r.getItem(i);
@@ -115,11 +121,7 @@ final class SecondLoader extends URLClassLoader {
             int len = ((b[off] & 0xff) << 8) | (b[off + 1] & 0xff);
             String t = new String(b, off + 2, len, java.nio.charset.StandardCharsets.ISO_8859_1); // ASCII is enough here
             if (t.startsWith("viewpoint/") || t.startsWith("viewpoint.") || t.contains("Lviewpoint/")) return true;
-            for (String p : also) {
-                if (t.startsWith(p + "/") || t.contains("L" + p + "/")) return true;
-                String dotted = p.replace('/', '.') + ".";
-                if (t.startsWith(dotted)) return true;
-            }
+            for (String[] p : also) if (t.startsWith(p[0]) || t.contains(p[1]) || t.startsWith(p[2])) return true;
         }
         return false;
     }

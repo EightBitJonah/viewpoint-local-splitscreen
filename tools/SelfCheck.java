@@ -36,8 +36,41 @@ public final class SelfCheck {
             byte[] fp = SecondLoader.rewrite(jar.getInputStream(jar.getEntry("viewpoint/FP.class")).readAllBytes());
             if (!gateRewritten(fp)) { bad++; System.out.println("BAD   FP.renderWorld player-index gate was not rewritten"); }
         }
+        bad += reflected(loader);
         System.out.println("rewritten classes: " + changed + ", passed verification: " + verified + ", failures: " + bad);
         System.exit(bad == 0 && changed > 0 ? 0 : 1);
+    }
+
+    // Static methods Router calls in the second copy by name only for memory work (release on leave, the settings
+    // scan): a Viewpoint update that renames one would otherwise just log an error once in game. {class, name, argc}
+    private static final String[][] REFLECTED = { { "viewpoint.FP", "resetCaches", "0" }, { "viewpoint.far.FarWorld", "clear", "0" },
+            { "viewpoint.render.Retirement", "drawn", "1" }, { "viewpoint.render.Retirement", "collect", "0" },
+            { "viewpoint.platform.Pool", "report", "0" }, { "viewpoint.platform.LiveSettings", "put", "2" },
+            { "viewpoint.platform.LiveSettings", "value", "1" }, { "viewpoint.platform.LiveSettings", "all", "0" } };
+
+    static int reflected(ClassLoader loader) {
+        int bad = 0;
+        for (String[] r : REFLECTED) {
+            boolean found = false;
+            try {
+                for (java.lang.reflect.Method m : Class.forName(r[0], false, loader).getDeclaredMethods())
+                    found |= m.getName().equals(r[1]) && m.getParameterCount() == Integer.parseInt(r[2])
+                            && java.lang.reflect.Modifier.isStatic(m.getModifiers());
+            } catch (Throwable t) {
+                // not loadable offline: reported below as missing
+            }
+            if (!found) { bad++; System.out.println("BAD   Router calls " + r[0] + "." + r[1] + " (" + r[2] + " args), which is gone"); }
+        }
+        String[][] members = { { "viewpoint.platform.Caches", "caches" }, { "viewpoint.platform.LiveSettings$Setting", "key" } };
+        for (String[] f : members) {
+            try {
+                Class.forName(f[0], false, loader).getDeclaredField(f[1]);
+            } catch (Throwable t) {
+                bad++;
+                System.out.println("BAD   Router reads " + f[0] + "." + f[1] + ", which is gone");
+            }
+        }
+        return bad;
     }
 
     // The stock gate is "iload_1; ifeq"; the rewrite must turn it into "iload_1; iconst_1; if_icmpeq".

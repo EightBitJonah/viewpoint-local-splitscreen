@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild Contents/mods/ViewpointSplit/42/media/java/client/ViewpointSplit.jar. Needs a JDK (17+) and the game + ZombieBuddy installed via Steam.
+# Rebuild Contents/mods/ViewpointSplit/42/media/java/client/ViewpointSplit.jar. Needs a JDK (25+, the game's classes are Java 25) and the game + ZombieBuddy installed via Steam.
 # Override paths with PZ_JAVA (folder holding projectzomboid.jar) and ZB_JAR if yours differ.
 set -e
 cd "$(dirname "$0")/.."

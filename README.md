@@ -35,13 +35,25 @@ model capture), and a few game-wide behaviours are made two-player aware (the sh
 Player 2's copy loads the same settings, shader pack and model packs as player 1's but never writes the settings file.
 
 Lua side: player 2's wheel slice (`ViewpointSplit_Pad.lua`), per-player interaction actions
-(`ViewpointSplit_Interact.lua`), and base-game splitscreen fixes: medical checks between local players and the
+(`ViewpointSplit_Interact.lua`), joining from a spare controller while player 1 is on the keyboard and mouse
+(`ViewpointSplit_PadJoin.lua`: Viewpoint's controller hot-swap is off, so A opens the game's own "Take over player 1" /
+"Add new player" menu, and taking over hands the controller to Viewpoint), and base-game splitscreen fixes: medical checks between local players and the
 controller navigation highlight on the co-op character creation screens.
 
 Each player's interaction panel is drawn on their own part of the screen: player 2's copy has its screen-size and
 draw calls remapped while loading, and while player 1's panel renders, `Core.getScreenWidth/Height` give player 1's
 part of the screen (`Patch_PanelArea`, guarded against re-entering itself). Player 2's copy also follows player 1's rendering settings live (shader pack, pack options,
-model packs, world detail; `Patch_SettingsSync`); camera, view, controls and gameplay settings stay per player.
+model packs, world detail), and every other setting too (loot menu, controller binds, camera, the onboarding state
+first person checks; `Patch_SettingsSync`), since player 2 has no settings window of her own. Only what Viewpoint changes
+while playing stays per player: first/third person, the shoulder and the seated eye height.
+
+Memory: player 2's copy keeps player 1's Viewpoint memory pool caps. (Smaller caps were tried and made it worse: her
+view renders the same distances, so her floors and shell overflowed the caps and churned GPU memory until the system ran
+out, fastest while standing still.) It skips the pre-decoded sound cache (~128 MiB) the game never uses through it. When player 2
+leaves, her parked copy lets go of its caches the way Viewpoint starts over on a cell change (`FP.resetCaches`,
+`FarWorld.clear`, the CPU caches), and the render thread frees what that retired once the GPU is done with it
+(`Patch_ParkRelease`); the log prints her pools before and after. Her classes stay loaded: Viewpoint has no teardown
+for a whole copy, and dropping it would leak its GL objects.
 
 ## Optional: Blood FX on player 2's screen
 
@@ -53,6 +65,16 @@ lays to player 2's copy, which simulates and draws its own, and keeps player 2's
 (`src-bloodfx/`, built by `tools/build_bloodfx.sh` after `tools/build.sh`). Keep ViewpointSplit itself last in the
 mod list.
 
+## Experimental: shared data
+
+`ViewpointSplitShare` ("Viewpoint Local Splitscreen Add-on - Shared Data (Experimental)") lives in `experimental/`, outside
+`Contents/`, so the Workshop upload leaves it out until it has been tried in game; copy it into `Contents/mods/` to test it. Once both copies have loaded the terrain relief (~100 MiB of height, water, wall and flow arrays) and the
+far and facade colour tables, and they are equal, player 2's copy is pointed at player 1's arrays and maps and its own
+become garbage (`src-share/`, built by `tools/build_share.sh` after `tools/build.sh`). Objects can't cross the two copies,
+but JDK arrays and maps can: her relief record is rebuilt around his arrays with her own class. Nothing writes into this
+data after loading. GPU copies (relief textures, model packs, chunk meshes) are not shared. Look for
+`[ViewpointSplit Share]` in console.txt.
+
 Viewpoint itself is not included or redistributed; the second copy is loaded from the player's installed Viewpoint.
 
 ## Layout
@@ -62,6 +84,7 @@ Contents/mods/ViewpointSplit/   the mod (what the Workshop gets)
   42/media/java/client/         ViewpointSplit.jar
   42/media/lua/client/          Lua
 Contents/mods/ViewpointSplitBloodFX/  optional Blood FX patch (source in src-bloodfx/)
+experimental/ViewpointSplitShare/     experimental shared data, not uploaded (source in src-share/)
 src/jp/viewpointsplit/          Java source (H_*.java are generated)
 tools/                          build.sh, selfcheck.sh, gen_patches.py, hook_sigs.txt, SelfCheck/AddonCheck
 preview.png, workshop.txt       Workshop page
@@ -69,11 +92,12 @@ preview.png, workshop.txt       Workshop page
 
 ## Building
 
-Needs a JDK 17+ on `PATH` and the game, ZombieBuddy and Viewpoint installed through Steam.
+Needs a JDK 25+ on `PATH` (the game's classes are Java 25; the jar still targets 17) and the game, ZombieBuddy and Viewpoint installed through Steam.
 
 ```sh
 tools/build.sh       # regenerates the patches and rebuilds the jar
-tools/selfcheck.sh   # offline: rewrites every Viewpoint (and add-on) class through SecondLoader and lets the JVM verify it
+tools/selfcheck.sh   # offline: rewrites every Viewpoint (and add-on) class through SecondLoader and lets the JVM verify it,
+                     # and checks the Viewpoint methods Router calls by name still exist
 ```
 
 After a Viewpoint update, refresh `tools/hook_sigs.txt` (`javap -s` on `viewpoint.Hooks`, `CombatHooks`,
