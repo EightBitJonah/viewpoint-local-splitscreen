@@ -16,6 +16,8 @@ public final class MemLog {
     private static long last;
     private static boolean failed;
     private static Method stockPools, chunkTextures;
+    private static Path file;
+    private static boolean fileFailed;
 
     private MemLog() {}
 
@@ -41,6 +43,7 @@ public final class MemLog {
             s.append(" | player 2 ").append(Router.state());
             if (avail >= 0 && avail < LOW_MIB) s.append(" | LOW");
             Router.log(s + " (MiB)");
+            toFile(s + " (MiB)");
             Router.log("memory pools, player 1:" + stockPools() + Router.secondPools());
         } catch (Throwable t) {
             failed = true;
@@ -61,6 +64,25 @@ public final class MemLog {
             return at < 0 ? r : r.substring(at + 1);
         } catch (Throwable t) {
             return " ?";
+        }
+    }
+
+    // Appends the line, with the time, to this session's file; the first line of a session moves the last session's aside.
+    private static void toFile(String line) {
+        if (fileFailed) return;
+        try {
+            if (file == null) {
+                Path dir = Path.of(zombie.ZomboidFileSystem.instance.getCacheDir());
+                file = dir.resolve("viewpointsplit-memory.txt");
+                if (Files.exists(file)) Files.move(file, dir.resolve("viewpointsplit-memory-previous.txt"),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            String stamp = java.time.LocalDateTime.now().withNano(0).toString().replace('T', ' ');
+            Files.writeString(file, stamp + " " + line + System.lineSeparator(), java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+        } catch (Throwable t) {
+            fileFailed = true;
+            Router.log("memory file off after an error: " + t);
         }
     }
 
