@@ -226,11 +226,28 @@ final class SecondLoader extends URLClassLoader {
                     super.visitMethodInsn(op, ROUTER, "one", desc, false);
                     return;
                 }
+                // A camera's player index: the second copy's player 0 is player 2. Controls.reticle turns its aim point
+                // into reticle pixels with IsoCamera.getOffX/getOffY(0); the game turns them back into the world with
+                // player 2's camera (IsoPlayer.calculateAimVector, AimingReticle.getX(1)). With player 1's camera
+                // offset, player 2's aim was off by the distance between the two players and, once they were apart,
+                // turned her body away from player 1 in third person.
+                if (owner.equals("zombie/iso/IsoCamera") && (name.equals("getOffX") || name.equals("getOffY")) && desc.equals("(I)F")) {
+                    super.visitMethodInsn(Opcodes.INVOKESTATIC, ROUTER, "swapIndex", "(I)I", false);
+                    super.visitMethodInsn(op, owner, name, desc, itf);
+                    return;
+                }
                 boolean input = owner.equals("zombie/input/GameKeyboard") || owner.equals("zombie/input/Mouse")
                         || owner.equals("org/lwjglx/input/Keyboard") || owner.equals("org/lwjglx/input/Mouse");
                 if (input && desc.equals("(I)Z")) { super.visitInsn(Opcodes.POP); super.visitInsn(Opcodes.ICONST_0); return; }
                 if (input && desc.equals("(I)V")) { super.visitInsn(Opcodes.POP); return; }
                 if (input && desc.equals("()I")) { super.visitInsn(Opcodes.ICONST_0); return; }
+            }
+            // ...and its zoom (Core.getZoom(0) in Controls.reticle), which AimingReticle.getX(1) multiplies back by
+            // player 2's.
+            if (op == Opcodes.INVOKEVIRTUAL && owner.equals("zombie/core/Core") && name.equals("getZoom") && desc.equals("(I)F")) {
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, ROUTER, "swapIndex", "(I)I", false);
+                super.visitMethodInsn(op, owner, name, desc, itf);
+                return;
             }
             super.visitMethodInsn(op, owner, name, desc, itf);
         }
