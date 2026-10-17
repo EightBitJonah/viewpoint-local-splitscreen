@@ -23,6 +23,8 @@ description=
 description=[h2]Optional[/h2]
 description=Using [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url]? Also enable [b]Blood FX Patch (Optional)[/b] so player 2 sees the blood too.
 description=
+description=[b]Clean UI (Optional)[/b]: a cleaner screen for two players. Hides what a controller cannot use (sidebar buttons, empty hand slots, the minimap) and folds long item tooltips to fit your half of the screen; click R3 to see the whole tooltip. Enable it in the mod list, then press Back and pick [b]Clean UI[/b], next to the eye.
+description=
 description=[h2]Known issues[/h2]
 description=[list]
 description=[*] [b]Keyboard and mouse are not supported.[/b] Use a controller for each player.
