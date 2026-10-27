@@ -65,6 +65,21 @@ lays to player 2's copy, which simulates and draws its own, and keeps player 2's
 (`src-bloodfx/`, built by `tools/build_bloodfx.sh` after `tools/build.sh`). Keep ViewpointSplit itself last in the
 mod list.
 
+## Optional: WinterFX snow on player 2's screen
+
+`ViewpointSplitWinterFX` ("Viewpoint Local Splitscreen Add-on - WinterFX Patch (Optional)") is a third mod in the same
+Workshop item. WinterFX is switched on, configured and told the weather only in player 1's copy (its Lua API and its
+`ClimateManager.update` patch), so player 2's copy never became active. Player 1's copy stays the only one that
+simulates: after each of its engine ticks, player 2's copy follows it through WinterFX's own multiplayer format
+(`Engine.writeNet`/`readNet`) and runs only player 2's own view work (snow mask, trails, breath, body snow, and the cars'
+snow read from their mod data). It never runs the physics or `VehicleSnow.tick`, so snow is not counted twice; the
+snow mask, trails and car scan of player 2's view run on every second tick (`src-winterfx/`, built by
+`tools/build_winterfx.sh` after `tools/build.sh`). Look for `[ViewpointSplit WinterFX]` in console.txt.
+
+Add-ons that put a class into Viewpoint's own packages (Grassier Grass: `viewpoint.render.GrassierGrassFloors`) have
+it loaded into player 2's copy from their own jar (`SecondLoader.findClass`); before, player 2's grass switched itself
+off on its first frame with `NoClassDefFoundError`.
+
 ## Experimental: shared data
 
 `ViewpointSplitShare` ("Viewpoint Local Splitscreen Add-on - Shared Data (Experimental)") lives in `experimental/`, outside

@@ -44,6 +44,9 @@ final class SecondLoader extends URLClassLoader {
     @Override
     protected Class<?> findClass(String name) throws ClassNotFoundException {
         URL url = findResource(name.replace('.', '/') + ".class");
+        // An add-on may put a class into Viewpoint's own packages (Grassier Grass: viewpoint.render.GrassierGrassFloors).
+        // It is not in Viewpoint's jar, so it comes from that add-on's jar, copied like the add-on's other classes.
+        if (url == null && name.startsWith("viewpoint.")) url = addonClass(name);
         if (url == null) throw new ClassNotFoundException(name);
         return define(name, url);
     }

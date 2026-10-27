@@ -333,8 +333,8 @@ public final class Router {
      * Player 2's copy reads Viewpoint's settings once, when it starts. Anything that changes afterwards (a shader pack
      * picked in the settings window, or switched by an add-on such as TrueWeathers a few seconds into play) never
      * reached it, so the two views drifted apart. About once a second, copy every setting (all but OWN) that player 1
-     * changed since the last sync and that differs from player 2's copy, in memory only; her copy's Graphics.changed applies
-     * rendering changes, and controller bind changes are re-read here as SettingsWindow.update does for player 1.
+     * changed since the last sync and that differs from player 2's copy, in memory only; then her copy's Graphics.changed
+     * applies rendering changes, and controller bind changes are re-read, as SettingsWindow.update does for player 1.
      */
     public static void syncSettings2() {
         if (inside() || !active()) return;
@@ -383,6 +383,9 @@ public final class Router {
                 call("viewpoint.platform.PadGlyphs", "update", NO_ARGS);
                 call("viewpoint.platform.PadBinds", "refresh", NO_ARGS);
             }
+            // Apply them, as SettingsWindow.update does for the stock copy when a setting changed (shader pack, presets,
+            // options). Only here: every frame it rebuilt the pack's whole define string to find nothing new.
+            if (count > 0) call("viewpoint.platform.Graphics", "changed", NO_ARGS);
             if (count > 0) log("player 2's view took player 1's settings:" + changed + (count > LOGGED_KEYS ? " (+" + (count - LOGGED_KEYS) + " more)" : ""));
         } catch (Throwable t) {
             if (!settingsSyncFailed) {
@@ -441,12 +444,16 @@ public final class Router {
         call(cls, name, NO_ARGS);
     }
 
-    /** Run the hook in the second copy and return its result, or {@code fallback} if it failed. */
+    /**
+     * Run the hook in the second copy and return its result, or {@code fallback} if it threw. A null result is passed
+     * on as it is: Viewpoint's picks answer null on purpose ("aimed at nothing", MouseTargets.picked), and the stock
+     * copy hands that null straight to the game, so treating it as a failure let player 2 open the vanilla pick.
+     */
     public static Object route(Object fallback, String cls, String name, Object... args) {
         routed++;
-        Object r = call(cls, name, args);
+        Object r = tryCall(cls, name, args);
         report();
-        return r != null ? r : fallback;
+        return r == FAILED ? fallback : r;
     }
 
     public static boolean routeZ(boolean fallback, String cls, String name, Object... a) { return (Boolean) route(fallback, cls, name, a); }
