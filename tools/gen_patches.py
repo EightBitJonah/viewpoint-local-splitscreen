@@ -29,8 +29,10 @@ RULES = {
     'lightingUpdateStarted': 'FWD', 'lightingUpdateEnded': 'FWD', 'modelSlotUpdated': 'FWD',
     'zombieCullStarted': 'FWD', 'zombieCullEnded': 'FWD', 'skeletonPosed': 'FWD',
     'frameSwapped': 'FWD', 'gameRenderStarted': 'FWD', 'gameRenderEnded': 'FWD',
-    'uiFrameEnding': 'FWD:viewpoint.platform.Graphics.update+viewpoint.platform.PadGlyphs.update+viewpoint.platform.PadBinds.refresh'
-                     '+viewpoint.platform.Graphics.changed+viewpoint.assets.Warmup.update+viewpoint.interact.LootPanel.draw', 'frameSwapping': 'FWD:viewpoint.render.Latency.presenting',
+    # Not PadGlyphs.update/PadBinds.refresh/Graphics.changed: the stock copy runs those only while its settings window
+    # is open or a setting changed (SettingsWindow.update), and every frame they built garbage (shader defines, bind
+    # maps). Player 2's copy gets them from Router.syncSettings2 when player 1's settings reach it.
+    'uiFrameEnding': 'FWD:viewpoint.platform.Graphics.update+viewpoint.assets.Warmup.update+viewpoint.interact.LootPanel.draw', 'frameSwapping': 'FWD:viewpoint.render.Latency.presenting',
     'contextPick': 'R:update', 'pickDoor': 'R:update', 'pickWindow': 'R:update', 'pickWindowFrame': 'R:update',
     'pickThumpable': 'R:update', 'pickHoppable': 'R:update', 'pickCorpse': 'R:update', 'pickTree': 'R:update',
     'pickVehicle': 'R:update', 'zombieScreenX': 'R:index1', 'zombieScreenY': 'R:index0',

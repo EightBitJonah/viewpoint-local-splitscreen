@@ -24,6 +24,7 @@ public final class MemLog {
     public static void tick() {
         if (failed) return;
         long now = System.nanoTime();
+        if (now - last < LOW_EVERY_NANOS) return; // the shortest interval: no file read on the frames in between
         long avail = meminfo("MemAvailable:");
         long every = avail >= 0 && avail < LOW_MIB ? LOW_EVERY_NANOS : EVERY_NANOS;
         if (now - last < every) return;
