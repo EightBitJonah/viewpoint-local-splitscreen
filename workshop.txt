@@ -18,13 +18,8 @@ description=[*] In game, press A on player 2's controller and pick Add new playe
 description=[*] Each player presses Back and picks the eye to go first person.
 description=[/olist]
 description=
-description=[h2]Optional add-ons (in the mod list)[/h2]
-description=[list]
-description=[*] [b]Clean UI[/b]: hides what a controller can't use and fits tooltips to your half. Turn it on from the Back wheel. Press R3 to see a full tooltip.
-description=[*] [b]Blood FX Patch[/b]: player 2 sees [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url] too.
-description=[*] [b]WinterFX Patch[/b]: player 2 sees WinterFX snow too.
-description=[*] [b]Modern Firearms Controller[/b]: controller support for Modern Firearms System's weapon window.
-description=[/list]
+description=[h2]Optional[/h2]
+description=Using [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url]? Also enable [b]Blood FX Patch (Optional)[/b] so player 2 sees the blood too.
 description=
 description=[h2]Troubleshooting[/h2]
 description=[list]

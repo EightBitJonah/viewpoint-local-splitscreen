@@ -18,7 +18,8 @@ Subscribe on the Workshop, or copy this folder into `~/Zomboid/Workshop/`. Enabl
 mod, with this mod last in the list. In game, player 2 presses A and picks Add new player, then each player picks
 the eye from the Back wheel.
 
-Optional add-ons in the same item: Clean UI, Blood FX Patch, WinterFX Patch, Modern Firearms Controller.
+Using [Blood FX for Viewpoint](https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160)? Also enable
+Blood FX Patch (Optional), in the same item, so player 2 sees the blood too.
 
 ## How it works
 
