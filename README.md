@@ -41,3 +41,7 @@ The optional patches have their own `tools/build_*.sh`, run after `build.sh`. Af
 ## Credits
 
 Viewpoint by its author, ZombieBuddy by zed_0xff. Neither is included here.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Covers this add-on only, not Viewpoint or ZombieBuddy.
