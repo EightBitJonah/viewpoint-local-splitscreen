@@ -1,42 +1,38 @@
 version=1
 id=3818586767
 title=Viewpoint Local Splitscreen Add-on
-description=Play Viewpoint in local splitscreen. Each player gets their own first-person view on their half of the screen.
+description=Play Viewpoint in local splitscreen. Player 2 gets their own first-person view on their half of the screen.
 description=
 description=[h2]Requirements[/h2]
 description=[list]
 description=[*] Project Zomboid Build 42.21
 description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url] 2.3.0+
 description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528]Viewpoint[/url]
-description=[*] A controller for each player
+description=[*] A controller for player 2. Player 1 can use a controller or keyboard and mouse.
 description=[/list]
 description=
-description=[h2]How to use[/h2]
+description=[h2]Setup[/h2]
 description=[olist]
-description=[*] Enable ZombieBuddy, Viewpoint and this mod. Keep this mod last in the mod list.
-description=[*] When ZombieBuddy asks to allow this mod, choose Allow.
-description=[*] Load a game. On player 1's controller, press A and pick Take over player 1.
-description=[*] On player 2's controller, press A and pick Add new player.
-description=[*] Each player opens their radial menu and picks the eye to switch to first person.
+description=[*] Enable ZombieBuddy, Viewpoint and this mod, with this mod [b]last[/b] in the list. Choose Allow when ZombieBuddy asks.
+description=[*] In game, press A on player 2's controller and pick Add new player.
+description=[*] Each player presses Back and picks the eye to go first person.
 description=[/olist]
 description=
-description=[h2]Optional[/h2]
-description=Using [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url]? Also enable [b]Blood FX Patch (Optional)[/b] so player 2 sees the blood too.
-description=
-description=[b]Clean UI (Optional)[/b]: a cleaner screen for two players. Hides what a controller cannot use (sidebar buttons, empty hand slots, the minimap) and folds long item tooltips to fit your half of the screen; click R3 to see the whole tooltip. Enable it in the mod list, then press Back and pick [b]Clean UI[/b], next to the eye.
-description=
-description=[h2]Known issues[/h2]
+description=[h2]Optional add-ons (in the mod list)[/h2]
 description=[list]
-description=[*] [b]Keyboard and mouse are not supported.[/b] Use a controller for each player.
+description=[*] [b]Clean UI[/b]: hides what a controller can't use and fits tooltips to your half. Turn it on from the Back wheel. Press R3 to see a full tooltip.
+description=[*] [b]Blood FX Patch[/b]: player 2 sees [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url] too.
+description=[*] [b]WinterFX Patch[/b]: player 2 sees WinterFX snow too.
+description=[*] [b]Modern Firearms Controller[/b]: controller support for Modern Firearms System's weapon window.
 description=[/list]
 description=
 description=[h2]Troubleshooting[/h2]
 description=[list]
-description=[*] [b]Viewpoint turns off when player 2 joins, or player 2 has no eye in their radial menu:[/b] make sure this mod is last in the mod list, both in the main list and the save's list. Mod sorters can move it, so check again after sorting.
-description=[*] [b]Still nothing:[/b] ZombieBuddy may have blocked the mod. Check console.txt for "Blocking Java mod" and ViewpointSplit. If it is there, remove the ViewpointSplit entries from ~/.zombie_buddy/mod_approvals.json (on Windows, C:\Users\<you>\.zombie_buddy) and choose Allow next launch.
-description=[*] [b]The game closes by itself after a long session:[/b] two first-person views use a lot of memory. Save and restart every couple of hours.
+description=[*] [b]Player 2 has no eye, or Viewpoint turns off when they join:[/b] put this mod last again, in the save's mod list too. Mod sorters move it.
+description=[*] [b]Still nothing:[/b] ZombieBuddy may have blocked it. Remove the ViewpointSplit entries from .zombie_buddy/mod_approvals.json in your user folder and choose Allow next launch.
+description=[*] [b]Game closes after a long session:[/b] two views use a lot of memory. Save and restart every couple of hours.
 description=[/list]
 description=
-description=Viewpoint and ZombieBuddy are not included. Credit to their authors.
+description=Viewpoint and ZombieBuddy are not included. All credit to their authors.
 tags=Build 42;Misc
 visibility=public
