@@ -318,6 +318,30 @@ public final class Router {
         return true;
     }
 
+    // Settings player 2's copy always has off, whatever player 1 picks: the upscalers (each pack's upscaling: FSR 3,
+    // XeSS, DLSS) and frame generation. Each runs on a Vulkan device of Viewpoint's own, and VulkanDevice opens Vulkan
+    // with LWJGL's VK.create once per copy (its own counter), but org.lwjgl.vulkan is not copied: both copies share one
+    // VK, whose create throws "Vulkan has already been created" the second time. So with an upscaler on, her copy
+    // failed to start it and she never got first person. Her view draws at full size instead.
+    private static String forced(String key) {
+        if (key.equals("graphics.frameGeneration")) return "false";
+        if (key.startsWith("pack.") && key.endsWith(".upscaling")) return "off";
+        return null;
+    }
+
+    /** start: switch off what forced names in player 2's copy before her first frame can open it. */
+    private static void forceOff() throws Exception {
+        Class<?> setting = Class.forName("viewpoint.platform.LiveSettings$Setting", true, second);
+        java.lang.reflect.Field key = setting.getDeclaredField("key");
+        key.setAccessible(true);
+        Method put = method("viewpoint.platform.LiveSettings", "put", 2);
+        for (Object s : new java.util.ArrayList<>((java.util.List<?>) method("viewpoint.platform.LiveSettings", "all", 0).invoke(null))) {
+            String k = (String) key.get(s);
+            String off = k == null ? null : forced(k);
+            if (off != null) put.invoke(null, k, off);
+        }
+    }
+
     private static final int LOGGED_KEYS = 12; // a long sync (e.g. a new shader pack's options) logs the first few
 
     // Player 1's value of each setting as of the last sync. Only settings player 1 changed since then are pushed, so a
@@ -366,7 +390,8 @@ public final class Router {
             for (Object setting : scan) {
                 String key = (String) stockKey.get(setting);
                 if (key == null || !shared(key)) continue;
-                String mine = (String) stockText.invoke(setting);
+                String mine = forced(key);
+                if (mine == null) mine = (String) stockText.invoke(setting);
                 if (mine == null || mine.equals(pushed.get(key))) continue; // unchanged on player 1's side
                 Object theirs = tryCall("viewpoint.platform.LiveSettings", "value", new Object[] { key });
                 if (theirs == FAILED) continue; // try again next sync
@@ -535,6 +560,7 @@ public final class Router {
                 // pick. Without it the saved pack (e.g. trueweathers) is not a known choice yet and the second copy
                 // draws the plain default pack: no pack passes, no eye adaptation, black at night.
                 method("viewpoint.platform.Graphics", "update", 0).invoke(null);
+                forceOff(); // after update, so every listed pack's upscaling is there to switch off
                 // ...then, as SettingsWindow.update goes on to do: controller binds and glyphs, and Graphics.changed,
                 // which is what actually switches to the chosen pack with its presets and options.
                 // (Not LiveSettings.save: the second copy never writes the settings file.)
