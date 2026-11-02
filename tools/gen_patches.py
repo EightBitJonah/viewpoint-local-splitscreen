@@ -44,11 +44,11 @@ RULES = {
     'padButtonDown': 'R:pad1',
     'soundListener': 'R:listener', 'soundEmitter': 'R:emitter',
     # CombatHooks
-    'skipIsoReticle': 'R:render', 'isoReticleDone': 'R:render',
+    'skipIsoReticle': 'R:reticle', 'isoReticleDone': 'R:reticleNow',
     'reticleX': 'R:index0', 'reticleY': 'R:index0', 'shotEnded': 'R:update',
-    'missedShot': 'RX:player0', 'reticleArm': 'RX:render',
+    'missedShot': 'RX:player0', 'reticleArm': 'RX:reticleNow',
     'cameraTarget': 'R:update', 'barrelTarget': 'R:update', 'pelletCount': 'R:update', 'targetedPart': 'R:update',
-    'aimAxisApplied': 'R:update', 'precisionAimDown': 'R:update',
+    'aimAxisApplied': 'R:input0', 'precisionAimDown': 'R:input0',
     'aimedFromReticle': 'R:player0', 'shotStarting': 'R:player0', 'shotGather': 'R:player0',
     'shotCandidates': 'R:player0', 'hitListMade': 'R:player0', 'animationTime': 'R:player0', 'zombieHit': 'R:player2',
     'muzzleFlash': 'FWD', 'explosion': 'FWD',
@@ -61,6 +61,8 @@ CTX = {
     'player0': 'Router.player2(a0)', 'player1': 'Router.player2(a1)', 'player2': 'Router.player2(a2)',
     'pad1': 'Router.pad2(a1)', 'index0': 'Router.index2(a0)', 'index1': 'Router.index2(a1)',
     'listener': 'Router.listener2(a0)', 'emitter': 'Router.emitter2(a0)',
+    'reticle': 'Router.reticle2(a0)', 'reticleNow': 'Router.reticleNow2()',
+    'input0': 'Router.input2(a0)',
 }
 PRIM = {'Z': 'boolean', 'I': 'int', 'J': 'long', 'F': 'float', 'D': 'double', 'V': 'void', 'B': 'byte', 'S': 'short', 'C': 'char'}
 DEFAULT = {'boolean': 'false', 'int': '0', 'long': '0L', 'float': '0f', 'double': '0d'}

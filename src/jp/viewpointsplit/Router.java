@@ -75,6 +75,46 @@ public final class Router {
     }
     public static boolean index2(int playerIndex) { return !inside() && active() && playerIndex == 1; }
 
+    // The aim input hooks (precisionAimDown, aimAxisApplied) run in each player's IsoPlayer.updateInternal2, but
+    // IsoPlayer.getInstance() is player 2 for the whole world update (see update2's users), so routed by update2,
+    // player 1's precision aim was answered by her copy: no, and the game kept player 1's reticle in CURSOR mode, where
+    // CombatManager.updateReticle never makes the hit list Viewpoint's ring lives on (it showed only on firing).
+    /** The player whose input component this is. */
+    public static boolean input2(zombie.characters.component.CharacterInputComponent input) {
+        return input != null && player2(input.getECSOwnerEntity());
+    }
+
+    // The gun reticles are drawn after both views, one per player (MultiTextureFBO2.renderCursor), while
+    // IsoCamera.frameState still says player 2's view: routed by render2, player 1's reticle went to her copy, so
+    // player 1's own copy never drew the ring (only the centre dot was left). So they go by the reticle's own player.
+    // reticleArm hooks SpriteRenderer.renderClamped, which has no player of its own: it goes by the reticle being drawn,
+    // remembered from skipIsoReticle until the frame is presented, and by render2 outside the reticles.
+    private static volatile int reticleDrawing = -1;
+    private static java.lang.reflect.Field reticlePlayer;
+
+    /** CombatHooks.skipIsoReticle: player 2's reticle goes to her copy. */
+    public static boolean reticle2(zombie.iso.sprite.IsoReticle reticle) {
+        if (inside() || !active() || reticle == null) return false;
+        try {
+            if (reticlePlayer == null) {
+                java.lang.reflect.Field f = zombie.iso.sprite.IsoReticle.class.getDeclaredField("playerIndex");
+                f.setAccessible(true);
+                reticlePlayer = f;
+            }
+            reticleDrawing = reticlePlayer.getInt(reticle);
+        } catch (Throwable t) {
+            reticleDrawing = -1;
+            return render2(); // as before
+        }
+        return reticleDrawing == 1;
+    }
+
+    /** CombatHooks.reticleArm and isoReticleDone: whose reticle is being drawn, or render2 outside the reticles. */
+    public static boolean reticleNow2() {
+        int drawing = reticleDrawing;
+        return drawing < 0 ? render2() : !inside() && active() && drawing == 1;
+    }
+
     /** Player 2's sound listener: the second copy places it at her first-person head (Hearing.listen). */
     public static boolean listener2(Object l) {
         boolean mine = !inside() && active() && l instanceof fmod.fmod.SoundListener && ((fmod.fmod.SoundListener) l).index == 1;
@@ -623,6 +663,7 @@ public final class Router {
 
     /** After each frame is presented, render thread: free what the parked copy retired once the GPU is done with it. */
     public static void frameSwapped() {
+        if (!inside()) reticleDrawing = -1; // the reticles are done for this frame (reticleNow2)
         if (drainFrames <= 0 || inside()) return;
         if (ready) { drainFrames = 0; return; } // she is back: her own frames drive it again
         call("viewpoint.render.Retirement", "drawn", new Object[] { Long.MAX_VALUE });
