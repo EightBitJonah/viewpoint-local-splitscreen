@@ -79,6 +79,21 @@ public final class Router {
     // IsoPlayer.getInstance() is player 2 for the whole world update (see update2's users), so routed by update2,
     // player 1's precision aim was answered by her copy: no, and the game kept player 1's reticle in CURSOR mode, where
     // CombatManager.updateReticle never makes the hit list Viewpoint's ring lives on (it showed only on firing).
+    private static boolean reticleUpdateFailed;
+
+    /** After CombatManager.update (game thread): player 2's reticle refresh, as the game does player 1's (Patch_ReticleUpdate2). */
+    public static void reticleUpdate2() {
+        if (reticleUpdateFailed || inside() || !active()) return;
+        IsoPlayer p = p2();
+        if (p == null || !p.isWeaponReady()) return;
+        try {
+            zombie.CombatManager.getInstance().updateReticle(p);
+        } catch (Throwable t) {
+            reticleUpdateFailed = true;
+            log("could not refresh player 2's reticle: " + t);
+        }
+    }
+
     /** The player whose input component this is. */
     public static boolean input2(zombie.characters.component.CharacterInputComponent input) {
         return input != null && player2(input.getECSOwnerEntity());

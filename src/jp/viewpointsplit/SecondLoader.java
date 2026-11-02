@@ -239,6 +239,14 @@ final class SecondLoader extends URLClassLoader {
                     super.visitMethodInsn(op, owner, name, desc, itf);
                     return;
                 }
+                // A reticle's player index too: CombatHooks.skipIsoReticle asks "reticle == IsoReticle.getInstance(0)"
+                // to know its own player's reticle. Unswapped, player 2's copy took her reticle for someone else's,
+                // Controls.skipReticle left it uncentred and hid it: no crosshair at all while she aimed a gun.
+                if (owner.equals("zombie/iso/sprite/IsoReticle") && name.equals("getInstance") && desc.equals("(I)Lzombie/iso/sprite/IsoReticle;")) {
+                    super.visitMethodInsn(Opcodes.INVOKESTATIC, ROUTER, "swapIndex", "(I)I", false);
+                    super.visitMethodInsn(op, owner, name, desc, itf);
+                    return;
+                }
                 boolean input = owner.equals("zombie/input/GameKeyboard") || owner.equals("zombie/input/Mouse")
                         || owner.equals("org/lwjglx/input/Keyboard") || owner.equals("org/lwjglx/input/Mouse");
                 if (input && desc.equals("(I)Z")) { super.visitInsn(Opcodes.POP); super.visitInsn(Opcodes.ICONST_0); return; }
