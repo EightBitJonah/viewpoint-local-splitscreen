@@ -2,7 +2,6 @@ package jp.viewpointsplit;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import zombie.characters.IsoPlayer;
 import zombie.iso.IsoCamera;
@@ -23,16 +22,17 @@ public final class SplitAim {
     private static final String[][] VIEW_READERS = { { "viewpoint.input.MouseButtons", "pin" },
             { "viewpoint.input.CrosshairAim", "snapshot" }, { "viewpoint.interact.MouseTargets", "frame" } };
 
-    // >0 while one of VIEW_READERS runs on some thread: only then is the stack worth looking at.
-    private static final AtomicInteger running = new AtomicInteger();
+    // >0 while one of VIEW_READERS runs on this thread: only then is the stack worth looking at. Per thread, so the
+    // game's other threads never pay for a stack walk while a reader runs on the render thread.
+    private static final ThreadLocal<int[]> running = ThreadLocal.withInitial(() -> new int[1]);
     private static final StackWalker STACK = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final boolean[] logged = new boolean[2];
 
     private SplitAim() {}
 
-    public static void readerEnter() { running.incrementAndGet(); }
+    public static void readerEnter() { running.get()[0]++; }
 
-    public static void readerExit() { if (running.decrementAndGet() < 0) running.set(0); }
+    public static void readerExit() { int[] r = running.get(); if (--r[0] < 0) r[0] = 0; }
 
     /** Core.getScreenWidth: the player's part of the screen when one of VIEW_READERS asked directly in split-screen. */
     public static int width(int whole) {
@@ -48,9 +48,9 @@ public final class SplitAim {
 
     // The player whose view reader asked (0: the stock copy, 1: player 2's copy), or -1 for anyone else.
     private static int viewReaderPlayer() {
-        if (running.get() <= 0 || IsoPlayer.numPlayers < 2) return -1;
+        if (running.get()[0] <= 0 || IsoPlayer.numPlayers < 2) return -1;
         // The first frame past this mod and Core itself (however ZombieBuddy places the advice) is who asked.
-        StackWalker.StackFrame caller = STACK.walk(s -> s.filter(f -> !f.getClassName().startsWith("jp.viewpointsplit.")
+        StackWalker.StackFrame caller = STACK.walk(s -> s.limit(8).filter(f -> !f.getClassName().startsWith("jp.viewpointsplit.")
                 && !f.getClassName().equals("zombie.core.Core")).findFirst().orElse(null));
         if (caller == null) return -1;
         String cls = caller.getClassName(), method = caller.getMethodName();

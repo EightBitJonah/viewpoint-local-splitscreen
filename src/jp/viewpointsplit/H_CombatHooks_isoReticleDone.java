@@ -13,5 +13,6 @@ public class H_CombatHooks_isoReticleDone {
     @Patch.OnExit
     public static void exit() {
         if (Router.reticleNow2()) Router.route(null, "viewpoint.CombatHooks", "isoReticleDone");
+        Router.reticleDone();
     }
 }

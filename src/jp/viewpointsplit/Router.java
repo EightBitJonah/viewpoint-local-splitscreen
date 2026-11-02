@@ -103,7 +103,8 @@ public final class Router {
     // IsoCamera.frameState still says player 2's view: routed by render2, player 1's reticle went to her copy, so
     // player 1's own copy never drew the ring (only the centre dot was left). So they go by the reticle's own player.
     // reticleArm hooks SpriteRenderer.renderClamped, which has no player of its own: it goes by the reticle being drawn,
-    // remembered from skipIsoReticle until the frame is presented, and by render2 outside the reticles.
+    // remembered from skipIsoReticle until isoReticleDone (or, failing that, the frame is presented), and by render2
+    // outside the reticles.
     private static volatile int reticleDrawing = -1;
     private static java.lang.reflect.Field reticlePlayer;
 
@@ -123,6 +124,9 @@ public final class Router {
         }
         return reticleDrawing == 1;
     }
+
+    /** CombatHooks.isoReticleDone, after it was routed: the reticle is drawn, so reticleArm goes by render2 again. */
+    public static void reticleDone() { if (!inside()) reticleDrawing = -1; }
 
     /** CombatHooks.reticleArm and isoReticleDone: whose reticle is being drawn, or render2 outside the reticles. */
     public static boolean reticleNow2() {
@@ -373,14 +377,14 @@ public final class Router {
         return true;
     }
 
-    // Settings player 2's copy always has off, whatever player 1 picks: the upscalers (each pack's upscaling: FSR 3,
-    // XeSS, DLSS) and frame generation. Each runs on a Vulkan device of Viewpoint's own, and VulkanDevice opens Vulkan
-    // with LWJGL's VK.create once per copy (its own counter), but org.lwjgl.vulkan is not copied: both copies share one
-    // VK, whose create throws "Vulkan has already been created" the second time. So with an upscaler on, her copy
-    // failed to start it and she never got first person. Her view draws at full size instead.
-    private static String forced(String key) {
+    // Upscaling player 2's copy can't follow player 1 into. The upscalers run on a Vulkan device of Viewpoint's own,
+    // opened with LWJGL's VK.create, which both copies share (org.lwjgl.vulkan is not copied): VulkanDevice counts its
+    // devices to create and destroy VK once, and her copy now counts on player 1's copy's counter (vkLoaders), so FSR 3 and
+    // XeSS open a second device without VK.create throwing "Vulkan has already been created". DLSS stays off for her:
+    // NVIDIA Streamline initialises once per process, and so does frame generation's swapchain hook.
+    private static String forced(String key, String value) {
         if (key.equals("graphics.frameGeneration")) return "false";
-        if (key.startsWith("pack.") && key.endsWith(".upscaling")) return "off";
+        if (key.startsWith("pack.") && key.endsWith(".upscaling") && "dlss".equals(value)) return "off";
         return null;
     }
 
@@ -389,11 +393,45 @@ public final class Router {
         Class<?> setting = Class.forName("viewpoint.platform.LiveSettings$Setting", true, second);
         java.lang.reflect.Field key = setting.getDeclaredField("key");
         key.setAccessible(true);
+        Method text = setting.getDeclaredMethod("text");
+        text.setAccessible(true);
         Method put = method("viewpoint.platform.LiveSettings", "put", 2);
         for (Object s : new java.util.ArrayList<>((java.util.List<?>) method("viewpoint.platform.LiveSettings", "all", 0).invoke(null))) {
             String k = (String) key.get(s);
-            String off = k == null ? null : forced(k);
+            String off = k == null ? null : forced(k, (String) text.invoke(s));
             if (off != null) put.invoke(null, k, off);
+        }
+    }
+
+    // VulkanDevice.onLoader in player 1's copy: her copy's reads and writes of its own come here (SecondLoader), so both copies
+    // count their Vulkan devices on one counter and VK is created by the first and destroyed by the last.
+    private static java.lang.reflect.Field vkLoaders;
+
+    private static java.lang.reflect.Field vkLoaders() throws ReflectiveOperationException {
+        if (vkLoaders == null) {
+            java.lang.reflect.Field f = Class.forName("viewpoint.upscale.VulkanDevice", false, Router.class.getClassLoader())
+                    .getDeclaredField("onLoader");
+            f.setAccessible(true);
+            vkLoaders = f;
+        }
+        return vkLoaders;
+    }
+
+    /** Her copy's GETSTATIC VulkanDevice.onLoader. */
+    public static int vkLoadersGet() {
+        try {
+            return vkLoaders().getInt(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("[ViewpointSplit] player 2's view cannot share the Vulkan device count", e);
+        }
+    }
+
+    /** Her copy's PUTSTATIC VulkanDevice.onLoader. */
+    public static void vkLoadersSet(int count) {
+        try {
+            vkLoaders().setInt(null, count);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("[ViewpointSplit] player 2's view cannot share the Vulkan device count", e);
         }
     }
 
@@ -445,8 +483,9 @@ public final class Router {
             for (Object setting : scan) {
                 String key = (String) stockKey.get(setting);
                 if (key == null || !shared(key)) continue;
-                String mine = forced(key);
-                if (mine == null) mine = (String) stockText.invoke(setting);
+                String mine = (String) stockText.invoke(setting);
+                String off = mine == null ? null : forced(key, mine);
+                if (off != null) mine = off;
                 if (mine == null || mine.equals(pushed.get(key))) continue; // unchanged on player 1's side
                 Object theirs = tryCall("viewpoint.platform.LiveSettings", "value", new Object[] { key });
                 if (theirs == FAILED) continue; // try again next sync

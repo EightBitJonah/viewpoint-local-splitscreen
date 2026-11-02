@@ -180,6 +180,12 @@ final class SecondLoader extends URLClassLoader {
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, ROUTER, "players2", "()[Lzombie/characters/IsoPlayer;", false);
                 return;
             }
+            // The Vulkan device count: one for both copies, since both create and destroy the one shared LWJGL VK
+            // (Router.vkLoadersGet/Set).
+            if (owner.equals("viewpoint/upscale/VulkanDevice") && name.equals("onLoader") && desc.equals("I")) {
+                if (op == Opcodes.GETSTATIC) { super.visitMethodInsn(Opcodes.INVOKESTATIC, ROUTER, "vkLoadersGet", "()I", false); return; }
+                if (op == Opcodes.PUTSTATIC) { super.visitMethodInsn(Opcodes.INVOKESTATIC, ROUTER, "vkLoadersSet", "(I)V", false); return; }
+            }
             // A sound listener's index is a player index: the second copy's player 0 is player 2.
             if (op == Opcodes.GETFIELD && owner.equals("fmod/fmod/SoundListener") && name.equals("index")) {
                 super.visitFieldInsn(op, owner, name, desc);

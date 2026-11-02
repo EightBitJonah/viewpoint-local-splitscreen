@@ -56,6 +56,9 @@ RULES = {
     'modelShaderMade': 'FWD', 'loadedSound': 'FWD',
 }
 
+# Statements a routed hook runs after its exit's routing.
+AFTER = {'isoReticleDone': 'Router.reticleDone();'}
+
 CTX = {
     'render': 'Router.render2()', 'update': 'Router.update2()',
     'player0': 'Router.player2(a0)', 'player1': 'Router.player2(a1)', 'player2': 'Router.player2(a2)',
@@ -117,6 +120,7 @@ def gen(cls, name, desc, rule):
             elif ret == 'float': call = f'Router.routeF({fb}, "{cls}", "{name}"{names})'
             else: call = f'({ret}) Router.route({fb}, "{cls}", "{name}"{names})'
             body_exit = f'if ({ctx}) ret = {call};'
+    if name in AFTER: body_exit += '\n        ' + AFTER[name]
     enter = ''
     if body_enter:
         enter = (f'    @Patch.OnEnter(skipOn = true)\n'
