@@ -191,6 +191,25 @@ public final class Router {
         tm.DrawString(font, x + IsoCamera.getScreenLeft(1), y + IsoCamera.getScreenTop(1), text, cr, cg, cb, ca);
     }
 
+    // ---- the action progress bar (Patch_ProgressBarSplit) ----
+
+    /**
+     * After Viewpoint's ProgressBar.placed (ActionProgressBar.updateScreenPos, each player's frame). In first person it
+     * centres the bar on the whole window, but the game draws each player's bar in that player's text pass, whose
+     * origin is the corner of their part of the screen: player 1's sat on the divider. Player 2's never reached her
+     * copy, so in first person it kept the game's isometric spot over her head. Hers goes to her copy (as its player
+     * 0), then a bar Viewpoint centred is moved to the middle of that player's part, at the same height in it.
+     */
+    public static void progressBarPlaced(zombie.ui.ActionProgressBar bar, int playerIndex) {
+        if (inside() || bar == null || playerIndex > 1 || !active()) return;
+        if (playerIndex == 1) call("viewpoint.game.ProgressBar", "placed", new Object[] { bar, 0 });
+        zombie.core.Core core = zombie.core.Core.getInstance();
+        double whole = core.getScreenWidth(), tall = core.getScreenHeight(), width = bar.getWidth();
+        if (Math.abs(bar.getX() - (whole / 2 - width / 2)) > 0.5) return; // isometric: the game's spot over the head
+        bar.setX(IsoCamera.getScreenWidth(playerIndex) / 2.0 - width / 2);
+        bar.setY(bar.getY() * IsoCamera.getScreenHeight(playerIndex) / tall);
+    }
+
     // ---- the shared sound mix (Patch_MixListener, Patch_MixPanic) ----
 
     private static final ThreadLocal<IsoPlayer[]> mixForced = ThreadLocal.withInitial(() -> new IsoPlayer[1]);
@@ -455,6 +474,7 @@ public final class Router {
      */
     public static void syncSettings2() {
         if (inside() || !active()) return;
+        if (secondFailed()) return;
         long now = System.nanoTime();
         if (now - lastSettingsSync < 1_000_000_000L) return;
         lastSettingsSync = now;
@@ -514,22 +534,99 @@ public final class Router {
         }
     }
 
+    // ---- player 2's Viewpoint switched itself off ----
+
+    private static java.lang.reflect.Field drawerFailed;
+    private static boolean drawerUnknown;
+
+    /**
+     * Viewpoint switches a copy off for good after an error while drawing (SceneDrawer.fail). Player 2's copy then
+     * draws nothing and places nothing, but routing went on: her hooks still went to it, so her view stayed blank and
+     * the sounds near her (listener, emitters) were left to a copy that no longer placed them. Once a UI frame: stop
+     * routing to it, so she falls back to the game's own view and sound until the game restarts.
+     */
+    private static boolean secondFailed() {
+        if (drawerUnknown) return false;
+        try {
+            java.lang.reflect.Field f = drawerFailed;
+            if (f == null) {
+                f = Class.forName("viewpoint.SceneDrawer", false, second).getDeclaredField("failed");
+                f.setAccessible(true);
+                drawerFailed = f;
+            }
+            if (!f.getBoolean(null)) return false;
+        } catch (Throwable t) {
+            drawerUnknown = true;
+            log("cannot watch player 2's view for errors: " + t);
+            return false;
+        }
+        broken = true;
+        log("player 2's Viewpoint stopped after an error (the [Viewpoint] lines above): her view and sound go back to the game's own until restart");
+        return true;
+    }
+
     // ---- model packs (Patch_PackRegister) ----
 
     private static final java.util.List<String[]> packs = new java.util.ArrayList<>();
+
+    /** Player 2's copy uses player 1's model packs (SecondLoader.SHARED), so there is nothing to hand over. */
+    static boolean packsShared() { return second instanceof SecondLoader s && s.sharesPacks(); }
 
     /** A pack the stock copy accepted: keep it for the second copy, and hand it over now if that copy is running. */
     public static void packRegistered(String a, String b) {
         if (inside()) return; // the second copy's own register, from the replay below
         synchronized (packs) { packs.add(new String[] { a, b }); }
-        if (ready && !broken) call("viewpoint.packs.ModelPacks", "register", new Object[] { a, b });
+        if (ready && !broken && !packsShared()) call("viewpoint.packs.ModelPacks", "register", new Object[] { a, b });
     }
 
     private static void replayPacks() throws Exception {
+        if (packsShared()) {
+            log("model packs shared with player 2's view (loaded once)");
+            return;
+        }
         String[][] all;
         synchronized (packs) { all = packs.toArray(new String[0][]); }
         for (String[] p : all) method("viewpoint.packs.ModelPacks", "register", 2).invoke(null, (Object) p[0], (Object) p[1]);
         if (all.length > 0) log("model packs handed to player 2's view: " + all.length);
+    }
+
+    // ---- settled model packs, handed to both copies (Patch_PackSettled, SecondLoader's rewrite of ModelWaits) ----
+
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Object> settledFor2 = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private static final long SETTLED_IDLE_NANOS = 500_000_000L;
+    private static volatile long settled1At;
+    private static final ThreadLocal<boolean[]> pumping = ThreadLocal.withInitial(() -> new boolean[1]);
+    private static volatile Method realSettled;
+
+    /** Each return of the shared PackModels.settled: player 2's copy gets its own copy of the model. */
+    public static void settled1(Object model) {
+        if (!packsShared()) return; // not shared: each copy has its own PackModels and this runs in both
+        if (!pumping.get()[0]) settled1At = System.nanoTime(); // player 1's ModelWaits is polling
+        if (model != null && ready && !broken) settledFor2.add(model);
+    }
+
+    /**
+     * PackModels.settled as player 2's ModelWaits sees it. While player 1's copy polls the queue (it does each frame
+     * it draws in 3D), its models arrive through settled1. When it does not (player 1 in isometric view), take them
+     * from the queue here; settled1 still hands each over. Player 1's copy starts its caches over when it is back in 3D.
+     */
+    public static Object settled2() {
+        Object m = settledFor2.poll();
+        if (m != null || System.nanoTime() - settled1At < SETTLED_IDLE_NANOS) return m;
+        boolean[] p = pumping.get();
+        p[0] = true;
+        try {
+            Method real = realSettled;
+            if (real == null) realSettled = real = Class.forName("viewpoint.render.PackModels", true, Router.class.getClassLoader()).getMethod("settled");
+            real.invoke(null);
+        } catch (Throwable t) {
+            synchronized (failedOnce) {
+                if (failedOnce.put("PackModels.settled", true) == null) log("player 2's view cannot take settled models: " + t);
+            }
+        } finally {
+            p[0] = false;
+        }
+        return settledFor2.poll();
     }
 
     // ---- player 2's view switch (the back-button wheel, see SplitLua) ----
@@ -670,6 +767,7 @@ public final class Router {
                 d[0]--;
             }
             pushed.clear(); // a fresh copy: let the next sync bring it in line with player 1 again
+            settledFor2.clear(); // from before she left: her caches started over
             releasePending = false; // back before her caches were let go: keep them
             drainFrames = 0;
             ready = true;
