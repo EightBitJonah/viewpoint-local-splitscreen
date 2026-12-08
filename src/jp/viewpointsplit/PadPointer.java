@@ -1,5 +1,7 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.core.Split;
+
 import java.lang.reflect.Field;
 
 import me.zed_0xff.zombie_buddy.Exposer;
@@ -59,7 +61,7 @@ public class PadPointer {
         if (cursorBroken) return;
         try {
             if (cursorMode == null) {
-                cursorMode = Class.forName("viewpoint.FP", false, Router.class.getClassLoader()).getDeclaredField("cursorMode");
+                cursorMode = Class.forName("viewpoint.FP", false, Split.class.getClassLoader()).getDeclaredField("cursorMode");
                 cursorMode.setAccessible(true);
             }
             if (hold) {
@@ -115,7 +117,7 @@ public class PadPointer {
         String captured = "?", cursor = "?", top = "none";
         try {
             if (lookCaptured == null) {
-                lookCaptured = Class.forName("viewpoint.input.Look", false, Router.class.getClassLoader()).getDeclaredField("captured");
+                lookCaptured = Class.forName("viewpoint.input.Look", false, Split.class.getClassLoader()).getDeclaredField("captured");
                 lookCaptured.setAccessible(true);
             }
             captured = String.valueOf(lookCaptured.getBoolean(null));

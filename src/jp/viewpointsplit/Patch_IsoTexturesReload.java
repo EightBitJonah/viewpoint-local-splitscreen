@@ -1,5 +1,7 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.core.Split;
+
 import java.lang.reflect.Field;
 
 import me.zed_0xff.zombie_buddy.Patch;
@@ -30,7 +32,7 @@ public class Patch_IsoTexturesReload {
         if (!reload) return;
         try {
             if (frames == null) {
-                Class<?> c = Class.forName("viewpoint.game.IsoChunkTextures", false, Router.class.getClassLoader());
+                Class<?> c = Class.forName("viewpoint.game.IsoChunkTextures", false, Split.class.getClassLoader());
                 frames = c.getDeclaredField("frames");
                 frames.setAccessible(true);
             }

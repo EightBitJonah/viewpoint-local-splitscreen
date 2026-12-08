@@ -1,5 +1,8 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.core.Split;
+import jp.viewpointsplit.view.Panel;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -16,11 +19,18 @@ import zombie.iso.IsoCamera;
 // Core.getScreenWidth/Height answer the player's part of the screen only when the method asking is one of those three
 // (checked on the stack), never for anything they call: changing the answer for everything that ran inside them leaked
 // GPU memory. Player 1's copy gets player 1's part, player 2's copy (SecondLoader) player 2's: SecondLoader sends only
-// the loot panel's Core reads to Router.screenW2/H2, so these three still ask Core in her copy too.
+// the loot panel's Core reads to Panel.screenW2/H2, so these three still ask Core in her copy too.
 public final class SplitAim {
     // The methods whose own Core.getScreenWidth/Height calls mean "the view". {class, method}
+    // 2026-11-17: the view cones too. View.halfDiagonal (chunk walk, character culling), ModelCull.view (which models are
+    // drawn) and Headlights.view size their horizontal cone from Core's WHOLE window, while the projection itself uses
+    // the player's part (FrameFill: IsoCamera.getScreenWidth(n) / getScreenHeight(n)). In split-screen (16:9 window,
+    // two 8:9 views) each view culled with a cone about 104 degrees wide for a picture about 64 wide: no visible
+    // difference, a lot of wasted work. Alone, window and part are the same, so nothing changes. Patch_ViewCones.
     private static final String[][] VIEW_READERS = { { "viewpoint.input.MouseButtons", "pin" },
-            { "viewpoint.input.CrosshairAim", "snapshot" }, { "viewpoint.interact.MouseTargets", "frame" } };
+            { "viewpoint.input.CrosshairAim", "snapshot" }, { "viewpoint.interact.MouseTargets", "frame" },
+            { "viewpoint.core.View", "halfDiagonal" }, { "viewpoint.models.ModelCull", "view" },
+            { "viewpoint.light.Headlights", "view" } };
 
     // >0 while one of VIEW_READERS runs on this thread: only then is the stack worth looking at. Per thread, so the
     // game's other threads never pay for a stack walk while a reader runs on the render thread.
@@ -56,10 +66,10 @@ public final class SplitAim {
         String cls = caller.getClassName(), method = caller.getMethodName();
         for (String[] r : VIEW_READERS) {
             if (!r[0].equals(cls) || !r[1].equals(method)) continue;
-            int player = caller.getDeclaringClass().getClassLoader() instanceof SecondLoader ? 1 : 0;
+            int player = caller.getDeclaringClass().getClassLoader() instanceof jp.viewpointsplit.copy.SecondLoader ? 1 : 0;
             if (!logged[player]) {
                 logged[player] = true;
-                System.out.println("[ViewpointSplit] player " + (player + 1) + "'s aim measured on their part of the screen ("
+                System.out.println("[ViewpointSplit] player " + (player + 1) + "'s view measured on their part of the screen ("
                         + IsoCamera.getScreenWidth(player) + "x" + IsoCamera.getScreenHeight(player) + ", first asked by " + cls + "." + method + ")");
             }
             return player;
@@ -73,10 +83,10 @@ public final class SplitAim {
     private static Method cursorPos, window, displayWidth, displayHeight;
     private static boolean capturedBefore, cursorFailed;
 
-    public static void cursorBefore() { if (!Router.inside()) capturedBefore = captured(); }
+    public static void cursorBefore() { if (!Split.inside()) capturedBefore = captured(); }
 
     public static void cursorAfter() {
-        if (Router.inside() || !capturedBefore || captured() || cursorFailed || IsoPlayer.numPlayers < 2) return;
+        if (Split.inside() || !capturedBefore || captured() || cursorFailed || IsoPlayer.numPlayers < 2) return;
         try {
             if (cursorPos == null) {
                 Class<?> display = Class.forName("org.lwjglx.opengl.Display");

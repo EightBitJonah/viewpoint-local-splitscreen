@@ -1,5 +1,7 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.view.Hud;
+
 import me.zed_0xff.zombie_buddy.Patch;
 
 // CombatManager.update refreshes the aiming reticle (updateReticle: the hit list, chance and colours) for players[0]
@@ -10,6 +12,6 @@ import me.zed_0xff.zombie_buddy.Patch;
 public class Patch_ReticleUpdate2 {
     @Patch.OnExit
     public static void exit() {
-        Router.reticleUpdate2();
+        Hud.reticleUpdate2();
     }
 }

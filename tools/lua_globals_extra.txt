@@ -1,0 +1,3 @@
+# Globals of mods that are not installed on the test machine, read by our Lua behind a guard.
+# tools/lua_audit.py prints them as OTHERMOD instead of UNKNOWN. One per line: name, then why.
+LocalWorldActionsPreview  World Actions Fix: ViewpointSplit_PadPlacing.lua hides our preview when its cursor runs

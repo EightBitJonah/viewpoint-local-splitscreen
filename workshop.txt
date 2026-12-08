@@ -1,33 +1,30 @@
 version=1
 id=3818586767
 title=Viewpoint Local Splitscreen Add-on
-description=Play Viewpoint in local splitscreen. Player 2 gets their own first-person view on their half of the screen.
+description=Couch co-op for Viewpoint. Two players, one screen, both in first person.
 description=
-description=[h2]Requirements[/h2]
+description=[h2]You'll need[/h2]
 description=[list]
-description=[*] Project Zomboid Build 42.21
-description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url] 2.3.0+
-description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528]Viewpoint[/url]
-description=[*] A controller for player 2. Player 1 can use a controller or keyboard and mouse.
+description=[*] Build 42.22
+description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853]ZombieBuddy[/url]
+description=[*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809306528]Viewpoint[/url] 0.1.7
+description=[*] A controller for player 2 (player 1 can use mouse and keyboard)
 description=[/list]
 description=
-description=[h2]Setup[/h2]
+description=[h2]How to play[/h2]
 description=[olist]
-description=[*] Enable ZombieBuddy, Viewpoint and this mod, with this mod [b]last[/b] in the list. Choose Allow when ZombieBuddy asks.
-description=[*] In game, press A on player 2's controller and pick Add new player.
-description=[*] Each player presses Back and picks the eye to go first person.
+description=[*] Turn on ZombieBuddy, Viewpoint and this mod, and keep this one at the bottom of the list. Hit Allow when ZombieBuddy asks.
+description=[*] Load in, press A on the second controller and pick Add new player.
+description=[*] Both players press Back and pick the eye.
 description=[/olist]
 description=
-description=[h2]Optional[/h2]
-description=Using [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3811472160]Blood FX for Viewpoint[/url]? Also enable [b]Blood FX Patch (Optional)[/b] so player 2 sees the blood too.
-description=
-description=[h2]Troubleshooting[/h2]
+description=[h2]If something's off[/h2]
 description=[list]
-description=[*] [b]Player 2 has no eye, or Viewpoint turns off when they join:[/b] put this mod last again, in the save's mod list too. Mod sorters move it.
-description=[*] [b]Still nothing:[/b] ZombieBuddy may have blocked it. Remove the ViewpointSplit entries from .zombie_buddy/mod_approvals.json in your user folder and choose Allow next launch.
-description=[*] [b]Game closes after a long session:[/b] two views use a lot of memory. Save and restart every couple of hours.
+description=[*] No eye for player 2? Something moved this mod up the load order. Put it back at the bottom, in the save's mod list too. Mod sorters love to shuffle it.
+description=[*] Still nothing? ZombieBuddy may have blocked it. Delete the ViewpointSplit lines from .zombie_buddy/mod_approvals.json and hit Allow next launch.
+description=[*] Two views eat a lot of memory, so on long sessions save and restart every couple of hours.
 description=[/list]
 description=
-description=Viewpoint and ZombieBuddy are not included. All credit to their authors.
+description=Viewpoint and ZombieBuddy aren't mine. Go give their authors some love.
 tags=Build 42;Misc
 visibility=public

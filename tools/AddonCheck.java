@@ -1,5 +1,9 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.copy.Rewrite;
+import jp.viewpointsplit.copy.SecondLoader;
+import jp.viewpointsplit.copy.SharedAccess;
+
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 

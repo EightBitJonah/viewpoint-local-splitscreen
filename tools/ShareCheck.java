@@ -3,6 +3,10 @@
 // Run via tools/selfcheck.sh. Fails if the packs would not be shared or a call site does not bind.
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.copy.Rewrite;
+import jp.viewpointsplit.copy.SecondLoader;
+import jp.viewpointsplit.copy.SharedAccess;
+
 import java.net.URL;
 import java.net.URLClassLoader;
 
@@ -22,19 +26,21 @@ public class ShareCheck {
         if (!second.sharesPacks()) { System.out.println("BAD   model packs would not be shared (see above)"); System.exit(1); }
         // bind every SharedAccess call site in every rewritten Viewpoint class, as the game would on first use
         int sites = 0, bad = 0;
+        java.util.Set<String> targets = new java.util.TreeSet<>(); // calls into this mod, shared-pack rewrites included
         try (java.util.jar.JarFile jar = new java.util.jar.JarFile(a[0])) {
             for (var e : java.util.Collections.list(jar.entries())) {
                 String n = e.getName();
                 if (!n.startsWith("viewpoint/") || !n.endsWith(".class")) continue;
                 String cls = n.substring(0, n.length() - 6).replace('/', '.');
                 if (second.shared(cls)) continue;
-                byte[] out = SecondLoader.rewrite(jar.getInputStream(e).readAllBytes(), second);
+                byte[] out = Rewrite.rewrite(jar.getInputStream(e).readAllBytes(), second);
+                SelfCheck.collectTargets(out, targets);
                 java.util.List<Object[]> found = new java.util.ArrayList<>();
                 new net.bytebuddy.jar.asm.ClassReader(out).accept(new net.bytebuddy.jar.asm.ClassVisitor(net.bytebuddy.jar.asm.Opcodes.ASM9) {
                     @Override public net.bytebuddy.jar.asm.MethodVisitor visitMethod(int ac, String nm, String d, String s, String[] ex) {
                         return new net.bytebuddy.jar.asm.MethodVisitor(net.bytebuddy.jar.asm.Opcodes.ASM9) {
                             @Override public void visitInvokeDynamicInsn(String name, String desc, net.bytebuddy.jar.asm.Handle bsm, Object... args) {
-                                if (bsm.getOwner().equals("jp/viewpointsplit/SharedAccess")) found.add(new Object[] { name, desc, bsm.getName(), args });
+                                if (bsm.getOwner().equals("jp/viewpointsplit/copy/SharedAccess")) found.add(new Object[] { name, desc, bsm.getName(), args });
                             }
                         };
                     }
@@ -48,6 +54,7 @@ public class ShareCheck {
                         var type = java.lang.invoke.MethodType.fromMethodDescriptorString((String) f[1], second);
                         Object[] args = (Object[]) f[3];
                         if (f[2].equals("bootstrap")) SharedAccess.bootstrap(lookup, (String) f[0], type, (Integer) args[0], (String) args[1]);
+                        else if (f[2].equals("erased")) SharedAccess.erased(lookup, (String) f[0], type, (Integer) args[0], (String) args[1], (String) args[2]);
                         else {
                             var sam = java.lang.invoke.MethodType.fromMethodDescriptorString(((net.bytebuddy.jar.asm.Type) args[0]).getDescriptor(), second);
                             var inst = java.lang.invoke.MethodType.fromMethodDescriptorString(((net.bytebuddy.jar.asm.Type) args[5]).getDescriptor(), second);
@@ -58,6 +65,7 @@ public class ShareCheck {
                 }
             }
         }
+        bad += SelfCheck.verifyTargets(targets);
         System.out.println("shared model packs: call sites bound " + (sites - bad) + " of " + sites);
         if (bad > 0) System.exit(1);
     }

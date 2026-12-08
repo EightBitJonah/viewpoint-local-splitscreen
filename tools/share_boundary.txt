@@ -1,0 +1,13 @@
+# Unshared Viewpoint classes with static state that the SHARED pack classes call into (tools/ShareSet.java, boundary()).
+# Shared code runs in player 1's loader and reaches player 1's copy of these; player 2's copy has its own statics.
+# One line per class: "class :: members shared code uses :: verdict". A new class, or changed members, fails
+# tools/check.sh until a verdict is written here. Verdicts below were read from the 0.1.7 bytecode on 2026-11-15.
+viewpoint.packs.ModelFeed :: NONE,PASS :: ok: two constants. Only her add-on system would hand one over, and that is a stub in her copy (Rewrite.STUBS).
+viewpoint.packs.PackLamps :: answered :: ok: a cache hint (LampAnswers.remember). Her copy's PackLamps.of asks ModelPacks itself on a miss, so her lamps still light.
+viewpoint.packs.PackRoots :: add,clear,of,remove :: ok: only shared code uses it, so it exists once, with player 1's copy.
+viewpoint.platform.Graphics :: MODEL_PACKS :: ok: a setting; her settings follow player 1's.
+viewpoint.platform.LiveSettings :: number :: ok: the shared ModelPacks declares its own setting (lod.packRing) once, in player 1's LiveSettings, and reads it there; her settings never need it. (Re-reviewed 2026-11-18 after a probe overwrote this file.)
+viewpoint.platform.Owners :: name,of :: ok: names for the memory report; packs are reported under player 1's copy.
+viewpoint.platform.PackPath :: read,real,resolve :: ok: path lookups; the roots are the same folders for both copies.
+viewpoint.platform.Pool :: PACKS :: ok: pack memory is counted once, in player 1's pools (never cap her pools instead, see Split).
+viewpoint.render.Retirement :: retireDrawing :: ok: the shared PackModels retires its GPU objects to player 1's ON_GPU queue (freed once the GPU passes the next fence); player 1's copy always draws, so its frames drain it, and her copy never holds them. (Re-reviewed 2026-11-18 after a probe overwrote this file.)

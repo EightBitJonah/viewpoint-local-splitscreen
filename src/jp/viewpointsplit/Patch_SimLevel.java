@@ -1,5 +1,7 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.route.Merges;
+
 import me.zed_0xff.zombie_buddy.Patch;
 
 // Viewpoint lowers the simulation rate of zombies far from player 0 while first person is on, which also starves
@@ -9,6 +11,6 @@ public class Patch_SimLevel {
     @Patch.OnExit
     public static void exit(@Patch.Argument(0) zombie.iso.IsoMovingObject who, @Patch.Argument(1) zombie.UpdateSchedulerSimulationLevel in,
                             @Patch.Return(readOnly = false) zombie.UpdateSchedulerSimulationLevel ret) {
-        ret = Router.simLevel(ret, who, in);
+        ret = Merges.simLevel(ret, who, in);
     }
 }

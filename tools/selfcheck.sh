@@ -12,7 +12,7 @@ CP="$ZB_JAR:$PZ_JAVA/projectzomboid.jar:$PZ_JAVA"
 # Viewpoint add-on jars (other Java mods built against Viewpoint) to check as second copies: all of them in the workshop by default.
 ADDON_JARS="${ADDON_JARS:-$(find "$STEAM/workshop/content/108600" -name '*.jar' -path '*/media/java/*' ! -name Viewpoint.jar ! -name ZombieBuddy.jar 2>/dev/null | tr '\n' ' ')}"
 rm -rf build-check && mkdir build-check
-javac --release 17 -nowarn -cp "$CP" -d build-check src/jp/viewpointsplit/Router.java src/jp/viewpointsplit/SecondLoader.java src/jp/viewpointsplit/SharedAccess.java tools/SelfCheck.java tools/AddonCheck.java tools/ShareCheck.java
+javac --release 17 -nowarn -cp "$CP:$VP_JAR" -d build-check $(find src/jp/viewpointsplit -name "*.java") tools/SelfCheck.java tools/AddonCheck.java tools/ShareCheck.java
 java -Djava.awt.headless=true -cp "build-check:$CP" jp.viewpointsplit.SelfCheck "$VP_JAR"
 status=$?
 if [ $status -eq 0 ] && [ -n "$ADDON_JARS" ]; then

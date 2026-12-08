@@ -1,5 +1,7 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.core.Split;
+
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,14 +43,14 @@ public final class MemLog {
             s.append(" | gpu vram ").append(gpu("mem_info_vram_used")).append('/').append(gpu("mem_info_vram_total"))
                     .append(" gtt ").append(gpu("mem_info_gtt_used")).append('/').append(gpu("mem_info_gtt_total"));
             s.append(" | iso chunk textures ").append(chunkTextures());
-            s.append(" | player 2 ").append(Router.state());
+            s.append(" | player 2 ").append(Split.state());
             if (avail >= 0 && avail < LOW_MIB) s.append(" | LOW");
-            Router.log(s + " (MiB)");
+            Split.log(s + " (MiB)");
             toFile(s + " (MiB)");
-            Router.log("memory pools, player 1:" + stockPools() + Router.secondPools());
+            Split.log("memory pools, player 1:" + stockPools() + Split.secondPools());
         } catch (Throwable t) {
             failed = true;
-            Router.log("memory logging off after an error: " + t);
+            Split.log("memory logging off after an error: " + t);
         }
     }
 
@@ -56,7 +58,7 @@ public final class MemLog {
     private static String stockPools() {
         try {
             if (stockPools == null) {
-                Method m = Class.forName("viewpoint.platform.Pool", true, Router.class.getClassLoader()).getDeclaredMethod("report");
+                Method m = Class.forName("viewpoint.platform.Pool", true, Split.class.getClassLoader()).getDeclaredMethod("report");
                 m.setAccessible(true);
                 stockPools = m;
             }
@@ -83,7 +85,7 @@ public final class MemLog {
                     java.nio.file.StandardOpenOption.APPEND);
         } catch (Throwable t) {
             fileFailed = true;
-            Router.log("memory file off after an error: " + t);
+            Split.log("memory file off after an error: " + t);
         }
     }
 
@@ -91,7 +93,7 @@ public final class MemLog {
     private static long chunkTextures() {
         try {
             if (chunkTextures == null) {
-                Method m = Class.forName("viewpoint.game.IsoChunkTextures", true, Router.class.getClassLoader()).getDeclaredMethod("heldMiB");
+                Method m = Class.forName("viewpoint.game.IsoChunkTextures", true, Split.class.getClassLoader()).getDeclaredMethod("heldMiB");
                 m.setAccessible(true);
                 chunkTextures = m;
             }

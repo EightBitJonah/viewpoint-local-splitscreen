@@ -1,5 +1,8 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.core.Split;
+import jp.viewpointsplit.route.Calls;
+
 import me.zed_0xff.zombie_buddy.Patch;
 
 // ViewpointPlacementFix captures the ghost tiles a placement cursor draws (IsoSprite.RenderGhostTileColor) with a patch
@@ -17,7 +20,7 @@ public class Patch_GhostTile2 {
     }
 
     public static boolean take(Object sprite, int x, int y, int z, float a, float r, float g, float b, float alpha, float extra) {
-        return Router.active() && Router.routeZ(false, "viewpointplacementfix.Preview", "takeGhost",
+        return Split.active() && Calls.routeZ(false, "viewpointplacementfix.Preview", "takeGhost",
             sprite, x, y, z, a, r, g, b, alpha, extra);
     }
 }

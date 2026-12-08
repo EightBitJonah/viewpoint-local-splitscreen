@@ -1,5 +1,8 @@
 package jp.viewpointsplit;
 
+import jp.viewpointsplit.core.Split;
+import jp.viewpointsplit.route.Calls;
+
 import java.lang.reflect.Field;
 
 import me.zed_0xff.zombie_buddy.Exposer;
@@ -18,48 +21,48 @@ public class Placing {
     public static volatile boolean replaying2;
     private static Field yaw1, yaw2;
 
-    public static boolean available2() { return Router.active(); }
+    public static boolean available2() { return Split.active(); }
 
     public static void beginReplay(String cursor) {
-        if (!Router.active()) return;
-        Router.route(null, PREVIEW, "beginReplay", cursor);
+        if (!Split.active()) return;
+        Calls.route(null, PREVIEW, "beginReplay", cursor);
         replaying2 = true;
     }
 
     public static void endReplay() {
         replaying2 = false;
-        if (Router.active()) Router.route(null, PREVIEW, "endReplay");
+        if (Split.active()) Calls.route(null, PREVIEW, "endReplay");
     }
 
     public static void clear() {
         replaying2 = false;
-        if (Router.active()) Router.route(null, PREVIEW, "clear");
+        if (Split.active()) Calls.route(null, PREVIEW, "clear");
     }
 
     public static void footprint(double level) {
-        if (Router.active()) Router.route(null, PREVIEW, "footprint", level);
+        if (Split.active()) Calls.route(null, PREVIEW, "footprint", level);
     }
 
     public static boolean outline(double x, double y, double z, double r, double g, double b) {
-        return Router.active() && Router.routeZ(false, PREVIEW, "outline", x, y, z, r, g, b);
+        return Split.active() && Calls.routeZ(false, PREVIEW, "outline", x, y, z, r, g, b);
     }
 
     public static boolean markerTinted(double x, double y, double z, double dx, double dy, double r, double g, double b) {
-        return Router.active() && Router.routeZ(false, PREVIEW, "markerTinted", x, y, z, dx, dy, r, g, b);
+        return Split.active() && Calls.routeZ(false, PREVIEW, "markerTinted", x, y, z, dx, dy, r, g, b);
     }
 
     public static boolean add(Object item, Object square, double x, double y, double z, double rotation) {
-        return Router.active() && Router.routeZ(false, PREVIEW, "add", item, square, x, y, z, rotation);
+        return Split.active() && Calls.routeZ(false, PREVIEW, "add", item, square, x, y, z, rotation);
     }
 
     // Camera yaw in radians, or NaN when that player's Viewpoint copy is not there.
     public static double yaw(int playerNum) {
         try {
             if (playerNum == 0) {
-                if (yaw1 == null) yaw1 = look(Router.class.getClassLoader());
+                if (yaw1 == null) yaw1 = look(Split.class.getClassLoader());
                 return yaw1.getFloat(null);
             }
-            ClassLoader second = Router.secondCopy();
+            ClassLoader second = Split.secondCopy();
             if (playerNum != 1 || second == null) return Double.NaN;
             if (yaw2 == null) yaw2 = look(second);
             return yaw2.getFloat(null);
